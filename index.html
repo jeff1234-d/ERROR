@@ -112,9 +112,9 @@
       width: 100%;
       text-align: center;
       font-family: monospace;
-      font-size: 1.5rem;
+      font-size: 1.4rem;
       font-weight: 800;
-      letter-spacing: 6px;
+      letter-spacing: 4px;
       text-transform: uppercase;
       padding: 10px;
       border-radius: 10px;
@@ -171,6 +171,18 @@
       padding: 8px 14px;
       backdrop-filter: blur(8px);
       gap: 8px;
+    }
+
+    #roomTriggerBox {
+      font-weight: 800;
+      color: var(--gold-light);
+      cursor: pointer;
+      padding: 4px 8px;
+      border-radius: 6px;
+      transition: background 0.15s;
+    }
+    #roomTriggerBox:active {
+      background: rgba(243, 210, 133, 0.22);
     }
 
     .turn-banner {
@@ -553,6 +565,51 @@
       margin: 16px 0;
     }
 
+    /* 外掛測試控制台樣式 */
+    .gm-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      margin: 12px 0;
+    }
+    .gm-btn {
+      background: rgba(30, 41, 59, 0.95);
+      border: 1px solid rgba(200, 162, 86, 0.45);
+      color: #f8fafc;
+      padding: 9px 10px;
+      border-radius: 10px;
+      font-size: 0.84rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.15s, transform 0.1s;
+    }
+    .gm-btn:hover { background: rgba(51, 65, 85, 1); border-color: var(--gold-light); }
+    .gm-btn:active { transform: scale(0.96); }
+    .gm-btn.danger { border-color: #ef4444; color: #fca5a5; }
+    .gm-select-row {
+      display: flex;
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .gm-select {
+      flex: 1;
+      background: #090b10;
+      color: #fff;
+      border: 1px solid var(--border-gold);
+      border-radius: 8px;
+      padding: 8px;
+      font-size: 0.88rem;
+    }
+    .xray-box {
+      background: rgba(2, 6, 23, 0.75);
+      border: 1px dashed #9b5de5;
+      border-radius: 10px;
+      padding: 10px;
+      margin-top: 12px;
+      text-align: left;
+      font-size: 0.82rem;
+    }
+
     @media (max-width: 680px) {
       .arena { flex-direction: column; justify-content: center; gap: 14px; }
       .combatant-card {
@@ -607,7 +664,7 @@
   <div id="app">
     <header class="top-bar">
       <div style="display:flex;align-items:center;gap:8px;">
-        <span style="font-weight:800;color:var(--gold-light);">房號: <span id="hudRoomCode">----</span></span>
+        <span id="roomTriggerBox">房號: <span id="hudRoomCode">----</span></span>
         <span class="turn-banner my-turn" id="turnBanner">你的回合</span>
       </div>
       <div class="top-actions">
@@ -713,7 +770,7 @@
       };
     })();
 
-    /* ================= PVP 平衡卡牌庫 (16張均衡構築) ================= */
+    /* ================= PVP 平衡卡牌庫 ================= */
     const CARD_DB = {
       strike: { id: "strike", name: "暗影斬擊", cost: 1, type: "attack", icon: "🗡️", desc: "造成 6 點傷害。" },
       defend: { id: "defend", name: "幽冥護盾", cost: 1, type: "skill", icon: "🛡️", desc: "獲得 5 點格擋。" },
@@ -737,6 +794,8 @@
     ];
 
     /* ================= 遊戲與網路狀態 ================= */
+    const GM_SECRET_CODE = "YEE123456";
+
     const state = {
       isHost: false,
       roomCode: "",
@@ -745,11 +804,12 @@
       maxEnergy: 3,
       energy: 3,
       me: { hp: 60, maxHp: 60, block: 0, strength: 0, vulnerable: 0 },
-      opp: { hp: 60, maxHp: 60, block: 0, strength: 0, vulnerable: 0, handCount: 5 },
+      opp: { hp: 60, maxHp: 60, block: 0, strength: 0, vulnerable: 0, handCount: 5, handIds: [] },
       drawPile: [],
       hand: [],
       discardPile: [],
-      selectedCardIndex: null
+      selectedCardIndex: null,
+      gmUnlocked: false
     };
 
     let peer = null;
@@ -875,7 +935,7 @@
     function startMatch() {
       state.gameOver = false;
       state.me = { hp: 60, maxHp: 60, block: 0, strength: 0, vulnerable: 0 };
-      state.opp = { hp: 60, maxHp: 60, block: 0, strength: 0, vulnerable: 0, handCount: 5 };
+      state.opp = { hp: 60, maxHp: 60, block: 0, strength: 0, vulnerable: 0, handCount: 5, handIds: [] };
       state.drawPile = shuffle(STARTER_PVP_DECK);
       state.hand = [];
       state.discardPile = [];
@@ -916,7 +976,8 @@
         block: state.me.block,
         strength: state.me.strength,
         vulnerable: state.me.vulnerable,
-        handCount: state.hand.length
+        handCount: state.hand.length,
+        handIds: [...state.hand]
       });
     }
 
@@ -935,7 +996,6 @@
       state.selectedCardIndex = null;
       if (!card.exhaust) state.discardPile.push(cardId);
 
-      // 計算卡牌效果
       let dmgToOpp = 0;
       let vulnToOpp = 0;
 
@@ -971,7 +1031,6 @@
           break;
       }
 
-      // 立即更新本地預覽的對手扣血與護盾
       if (dmgToOpp > 0) {
         SoundFX.attack();
         let actual = dmgToOpp;
@@ -991,7 +1050,6 @@
 
       setBattleLog(`你打出了【${card.name}】`);
 
-      // 傳送出牌動作給對手
       sendNet({
         type: "CARD_PLAYED",
         cardId,
@@ -1002,7 +1060,8 @@
           block: state.me.block,
           strength: state.me.strength,
           vulnerable: state.me.vulnerable,
-          handCount: state.hand.length
+          handCount: state.hand.length,
+          handIds: [...state.hand]
         }
       });
 
@@ -1033,7 +1092,9 @@
         state.opp.strength = msg.strength;
         state.opp.vulnerable = msg.vulnerable;
         state.opp.handCount = msg.handCount;
+        state.opp.handIds = msg.handIds || [];
         renderAll();
+        if (state.opp.hp <= 0 && !state.gameOver) finishMatch(true);
       } else if (msg.type === "CARD_PLAYED") {
         const card = CARD_DB[msg.cardId];
         state.opp.hp = msg.attackerState.hp;
@@ -1041,6 +1102,7 @@
         state.opp.strength = msg.attackerState.strength;
         state.opp.vulnerable = msg.attackerState.vulnerable;
         state.opp.handCount = msg.attackerState.handCount;
+        state.opp.handIds = msg.attackerState.handIds || [];
 
         setBattleLog(`🔥 對手打出了【${card.name}】！`);
 
@@ -1070,6 +1132,24 @@
         if (state.me.hp <= 0) {
           finishMatch(false);
         }
+      } else if (msg.type === "GM_DAMAGE") {
+        state.me.hp = Math.max(0, state.me.hp - msg.amount);
+        SoundFX.hurt();
+        triggerShake(document.getElementById("meBox"));
+        spawnFloatingText(document.getElementById("meBox"), `-${msg.amount} 禁術`, "#9b5de5");
+        setBattleLog(`⚡ 對手發動了禁術衝擊！`);
+        syncMyStatus();
+        renderAll();
+        if (state.me.hp <= 0) finishMatch(false);
+      } else if (msg.type === "FORCE_SKIP_TO_OPP") {
+        if (state.isMyTurn && !state.gameOver) {
+          state.isMyTurn = false;
+          state.selectedCardIndex = null;
+          setBattleLog("⏳ 對手發動了時間跳躍，強制結束你的回合！");
+          syncMyStatus();
+          renderAll();
+          sendNet({ type: "END_TURN" });
+        }
       } else if (msg.type === "END_TURN") {
         if (!state.gameOver) {
           beginMyTurn();
@@ -1097,6 +1177,151 @@
         startMatch();
       };
       openModal();
+    }
+
+    /* ================= 暗影祭壇控制台（前置密碼 YEE123456） ================= */
+    let roomTapCount = 0;
+    let roomTapTimer = null;
+
+    document.getElementById("roomTriggerBox").addEventListener("click", () => {
+      roomTapCount++;
+      clearTimeout(roomTapTimer);
+      roomTapTimer = setTimeout(() => { roomTapCount = 0; }, 1400);
+      if (roomTapCount >= 5) {
+        roomTapCount = 0;
+        triggerGmPanel();
+      }
+    });
+
+    function triggerGmPanel() {
+      if (!state.gmUnlocked) {
+        showGmUnlockModal();
+      } else {
+        showGmControlModal();
+      }
+    }
+
+    function showGmUnlockModal() {
+      const modal = document.getElementById("modalBox");
+      modal.innerHTML = `
+        <h3 style="color:#c084fc;margin-top:0;">🔮 暗影祭壇 · 密語驗證</h3>
+        <p style="color:#94a3b8;font-size:0.86rem;">請輸入祭壇解鎖暗號以開啟測試控制台：</p>
+        <input type="text" id="gmPassInput" class="code-input" style="font-size:1.15rem;letter-spacing:3px;" placeholder="輸入暗號..." />
+        <div id="gmPassError" style="color:#ef4444;font-size:0.82rem;min-height:20px;margin-bottom:8px;"></div>
+        <div style="display:flex;gap:10px;">
+          <button class="icon-btn" style="flex:1;" onclick="closeModal()">取消</button>
+          <button class="primary-btn" style="flex:2;" id="gmVerifyBtn">解鎖控制台</button>
+        </div>
+      `;
+      openModal();
+      const inputEl = modal.querySelector("#gmPassInput");
+      inputEl.focus();
+
+      const verify = () => {
+        const val = inputEl.value.trim().toUpperCase();
+        if (val === GM_SECRET_CODE) {
+          state.gmUnlocked = true;
+          SoundFX.buff();
+          showGmControlModal();
+        } else {
+          SoundFX.hurt();
+          modal.querySelector("#gmPassError").textContent = "❌ 暗號錯誤，祭壇拒絕回應！";
+        }
+      };
+
+      modal.querySelector("#gmVerifyBtn").onclick = verify;
+      inputEl.addEventListener("keydown", (e) => { if (e.key === "Enter") verify(); });
+    }
+
+    function showGmControlModal() {
+      const cardOptions = Object.values(CARD_DB)
+        .map((c) => `<option value="${c.id}">${c.icon} ${c.name} (${c.cost}費)</option>`)
+        .join("");
+
+      const oppHandNames = state.opp.handIds && state.opp.handIds.length > 0
+        ? state.opp.handIds.map((id) => CARD_DB[id]?.name || id).join("、")
+        : "（暫無資料或手牌為空）";
+
+      const modal = document.getElementById("modalBox");
+      modal.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <h3 style="color:#f3d285;margin:0;">🛠️ 暗影祭壇控制台 (GM)</h3>
+          <button class="icon-btn" onclick="closeModal()">✕ 關閉</button>
+        </div>
+
+        <div class="gm-grid">
+          <button class="gm-btn" id="gmFullMana">⚡ 魔力補滿 (3)</button>
+          <button class="gm-btn" id="gmInfMana">♾️ 無限魔力 (99)</button>
+          <button class="gm-btn" id="gmFullHp">💚 回滿生命 (60)</button>
+          <button class="gm-btn" id="gmAddBlock">🛡️ +50 護盾</button>
+          <button class="gm-btn" id="gmAddStr">💪 +10 力量</button>
+          <button class="gm-btn" id="gmDrawFull">🃏 一鍵抽滿手牌</button>
+          <button class="gm-btn danger" id="gmHurtOpp">💥 對手扣 20 血</button>
+          <button class="gm-btn danger" id="gmSkipOpp">⏭️ 強制輪到我</button>
+        </div>
+
+        <div class="gm-select-row">
+          <select id="gmCardSelect" class="gm-select">${cardOptions}</select>
+          <button class="gm-btn" id="gmSpawnCard">➕ 印牌入手</button>
+        </div>
+
+        <div class="xray-box">
+          <div style="color:#c084fc;font-weight:700;margin-bottom:4px;">👁️ 暗影透視 · 對手目前手牌 (${state.opp.handCount} 張)：</div>
+          <div style="color:#e2e8f0;">${oppHandNames}</div>
+        </div>
+      `;
+      openModal();
+
+      modal.querySelector("#gmFullMana").onclick = () => { state.energy = state.maxEnergy; renderAll(); };
+      modal.querySelector("#gmInfMana").onclick = () => { state.energy = 99; renderAll(); };
+      modal.querySelector("#gmFullHp").onclick = () => {
+        state.me.hp = state.me.maxHp;
+        syncMyStatus();
+        renderAll();
+      };
+      modal.querySelector("#gmAddBlock").onclick = () => {
+        state.me.block += 50;
+        SoundFX.shield();
+        syncMyStatus();
+        renderAll();
+      };
+      modal.querySelector("#gmAddStr").onclick = () => {
+        state.me.strength += 10;
+        SoundFX.buff();
+        syncMyStatus();
+        renderAll();
+      };
+      modal.querySelector("#gmDrawFull").onclick = () => {
+        drawCards(9 - state.hand.length);
+        syncMyStatus();
+        renderAll();
+      };
+      modal.querySelector("#gmHurtOpp").onclick = () => {
+        state.opp.hp = Math.max(0, state.opp.hp - 20);
+        SoundFX.attack();
+        sendNet({ type: "GM_DAMAGE", amount: 20 });
+        renderAll();
+        if (state.opp.hp <= 0) {
+          closeModal();
+          finishMatch(true);
+        }
+      };
+      modal.querySelector("#gmSkipOpp").onclick = () => {
+        if (!state.isMyTurn && !state.gameOver) {
+          sendNet({ type: "FORCE_SKIP_TO_OPP" });
+          beginMyTurn();
+          closeModal();
+        }
+      };
+      modal.querySelector("#gmSpawnCard").onclick = () => {
+        const cid = modal.querySelector("#gmCardSelect").value;
+        if (state.hand.length < 9) {
+          state.hand.push(cid);
+          SoundFX.cardSelect();
+          syncMyStatus();
+          renderAll();
+        }
+      };
     }
 
     /* ================= 畫面渲染與雙平台觸控拖曳 ================= */
@@ -1129,7 +1354,6 @@
       document.getElementById("meBox").classList.toggle("active-turn", state.isMyTurn);
       document.getElementById("oppBox").classList.toggle("active-turn", !state.isMyTurn);
 
-      // 對手狀態
       document.getElementById("oppHandBadge").textContent = `🃏 手牌 ${state.opp.handCount} 張`;
       document.getElementById("oppHpBar").style.width = `${(state.opp.hp / state.opp.maxHp) * 100}%`;
       document.getElementById("oppHpText").textContent = `${state.opp.hp} / ${state.opp.maxHp}`;
@@ -1139,7 +1363,6 @@
       if (state.opp.strength > 0) oppStat.innerHTML += `<span class="badge badge-str">💪 +${state.opp.strength}</span>`;
       if (state.opp.vulnerable > 0) oppStat.innerHTML += `<span class="badge badge-vuln">💔 易傷 ${state.opp.vulnerable}</span>`;
 
-      // 自己狀態
       document.getElementById("meHpBar").style.width = `${(state.me.hp / state.me.maxHp) * 100}%`;
       document.getElementById("meHpText").textContent = `${state.me.hp} / ${state.me.maxHp}`;
       const meStat = document.getElementById("meStatuses");
@@ -1284,6 +1507,15 @@
     };
 
     window.addEventListener("keydown", (e) => {
+      if (document.activeElement && document.activeElement.tagName === "INPUT") return;
+      if (e.key === "`" || e.key === "~" || e.key.toLowerCase() === "g") {
+        triggerGmPanel();
+        return;
+      }
+      if (document.getElementById("modalBackdrop").classList.contains("open")) {
+        if (e.key === "Escape") closeModal();
+        return;
+      }
       if (e.key >= "1" && e.key <= "9") {
         const idx = parseInt(e.key, 10) - 1;
         if (idx < state.hand.length) playCard(idx);
