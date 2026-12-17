@@ -795,10 +795,13 @@
 
     /* ================= 遊戲與網路狀態 ================= */
     const GM_SECRET_CODE = "YEE123456";
+    const GM_PRO_CODE = "YEEPRO";
 
     const state = {
       isHost: false,
       roomCode: "",
+      godMode: false,
+      gmTier: null, // "normal" 或 "pro"
       isMyTurn: false,
       gameOver: false,
       maxEnergy: 3,
@@ -1107,22 +1110,27 @@
         setBattleLog(`🔥 對手打出了【${card.name}】！`);
 
         if (msg.dmgToTarget > 0) {
-          let actual = msg.dmgToTarget;
-          if (state.me.block > 0) {
-            const abs = Math.min(state.me.block, msg.dmgToTarget);
-            state.me.block -= abs;
-            actual -= abs;
+          if (state.godMode) {
+            SoundFX.shield();
+            spawnFloatingText(document.getElementById("meBox"), "無敵免疫！", "#f3d285");
+          } else {
+            let actual = msg.dmgToTarget;
+            if (state.me.block > 0) {
+              const abs = Math.min(state.me.block, msg.dmgToTarget);
+              state.me.block -= abs;
+              actual -= abs;
+            }
+            state.me.hp = Math.max(0, state.me.hp - actual);
+            SoundFX.hurt();
+            triggerShake(document.getElementById("meBox"));
+            spawnFloatingText(document.getElementById("meBox"), actual > 0 ? `-${actual}` : "格擋！", actual > 0 ? "#ef4444" : "#60a5fa");
           }
-          state.me.hp = Math.max(0, state.me.hp - actual);
-          SoundFX.hurt();
-          triggerShake(document.getElementById("meBox"));
-          spawnFloatingText(document.getElementById("meBox"), actual > 0 ? `-${actual}` : "格擋！", actual > 0 ? "#ef4444" : "#60a5fa");
         } else {
           SoundFX.buff();
           spawnFloatingText(document.getElementById("oppBox"), card.name, "#fbbf24");
         }
 
-        if (msg.vulnToTarget > 0) {
+        if (msg.vulnToTarget > 0 && !state.godMode) {
           state.me.vulnerable += msg.vulnToTarget;
         }
 
@@ -1133,6 +1141,11 @@
           finishMatch(false);
         }
       } else if (msg.type === "GM_DAMAGE") {
+        if (state.godMode) {
+          SoundFX.shield();
+          spawnFloatingText(document.getElementById("meBox"), "免疫禁術！", "#f3d285");
+          return;
+        }
         state.me.hp = Math.max(0, state.me.hp - msg.amount);
         SoundFX.hurt();
         triggerShake(document.getElementById("meBox"));
@@ -1179,7 +1192,7 @@
       openModal();
     }
 
-    /* ================= 暗影祭壇控制台（前置密碼 YEE123456） ================= */
+    /* ================= 暗影祭壇控制台（雙密碼分支：YEE123456 / YEEPRO） ================= */
     let roomTapCount = 0;
     let roomTapTimer = null;
 
@@ -1196,6 +1209,8 @@
     function triggerGmPanel() {
       if (!state.gmUnlocked) {
         showGmUnlockModal();
+      } else if (state.gmTier === "pro") {
+        showGmProModal();
       } else {
         showGmControlModal();
       }
@@ -1219,8 +1234,14 @@
 
       const verify = () => {
         const val = inputEl.value.trim().toUpperCase();
-        if (val === GM_SECRET_CODE) {
+        if (val === GM_PRO_CODE) {
           state.gmUnlocked = true;
+          state.gmTier = "pro";
+          SoundFX.win();
+          showGmProModal();
+        } else if (val === GM_SECRET_CODE) {
+          state.gmUnlocked = true;
+          state.gmTier = "normal";
           SoundFX.buff();
           showGmControlModal();
         } else {
@@ -1315,6 +1336,121 @@
       };
       modal.querySelector("#gmSpawnCard").onclick = () => {
         const cid = modal.querySelector("#gmCardSelect").value;
+        if (state.hand.length < 9) {
+          state.hand.push(cid);
+          SoundFX.cardSelect();
+          syncMyStatus();
+          renderAll();
+        }
+      };
+    }
+
+    function showGmProModal() {
+      const cardOptions = Object.values(CARD_DB)
+        .map((c) => `<option value="${c.id}">${c.icon} ${c.name} (${c.cost}費)</option>`)
+        .join("");
+
+      const oppHandNames = state.opp.handIds && state.opp.handIds.length > 0
+        ? state.opp.handIds.map((id) => CARD_DB[id]?.name || id).join("、")
+        : "（暫無資料或手牌為空）";
+
+      const modal = document.getElementById("modalBox");
+      modal.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <h3 style="color:#f59e0b;margin:0;">👑 深淵主宰控制台 (PRO)</h3>
+          <button class="icon-btn" onclick="closeModal()">✕ 關閉</button>
+        </div>
+
+        <div class="gm-grid">
+          <button class="gm-btn" id="proGodMode" style="border-color:#f59e0b;color:#fde047;">
+            ${state.godMode ? "🛡️ 無敵模式：開啟中" : "🛡️ 開啟無敵鎖血"}
+          </button>
+          <button class="gm-btn danger" id="proOneShot">☠️ 一擊必殺對手</button>
+          <button class="gm-btn" id="proMaxStats">🔥 力量+99 & 護盾+999</button>
+          <button class="gm-btn" id="proInfMana">♾️ 無限魔力 (999)</button>
+          <button class="gm-btn" id="proFullHp">💚 生命上限暴增 (999)</button>
+          <button class="gm-btn" id="proDrawNova">☄️ 塞滿煉獄新星</button>
+          <button class="gm-btn" id="proClearHand">🧹 清除所有手牌</button>
+          <button class="gm-btn danger" id="proHurtOpp">💥 對手扣 40 血</button>
+          <button class="gm-btn danger" id="proSkipOpp" style="grid-column: span 2;">⏭️ 強制搶奪回合</button>
+        </div>
+
+        <div class="gm-select-row">
+          <select id="proCardSelect" class="gm-select">${cardOptions}</select>
+          <button class="gm-btn" id="proSpawnCard">➕ 印牌入手</button>
+        </div>
+
+        <div class="xray-box" style="border-color:#f59e0b;">
+          <div style="color:#fcd34d;font-weight:700;margin-bottom:4px;">👁️ 全知透視 · 對手手牌 (${state.opp.handCount} 張)：</div>
+          <div style="color:#e2e8f0;">${oppHandNames}</div>
+        </div>
+      `;
+      openModal();
+
+      modal.querySelector("#proGodMode").onclick = () => {
+        state.godMode = !state.godMode;
+        SoundFX.shield();
+        showGmProModal();
+      };
+      modal.querySelector("#proOneShot").onclick = () => {
+        const killDmg = state.opp.hp + 999;
+        state.opp.hp = 0;
+        SoundFX.attack();
+        sendNet({ type: "GM_DAMAGE", amount: killDmg });
+        renderAll();
+        closeModal();
+        finishMatch(true);
+      };
+      modal.querySelector("#proMaxStats").onclick = () => {
+        state.me.strength += 99;
+        state.me.block += 999;
+        SoundFX.buff();
+        syncMyStatus();
+        renderAll();
+      };
+      modal.querySelector("#proInfMana").onclick = () => {
+        state.energy = 999;
+        renderAll();
+      };
+      modal.querySelector("#proFullHp").onclick = () => {
+        state.me.maxHp = 999;
+        state.me.hp = 999;
+        syncMyStatus();
+        renderAll();
+      };
+      modal.querySelector("#proDrawNova").onclick = () => {
+        while (state.hand.length < 9) state.hand.push("nova");
+        SoundFX.cardSelect();
+        syncMyStatus();
+        renderAll();
+      };
+      modal.querySelector("#proClearHand").onclick = () => {
+        state.hand = [];
+        state.selectedCardIndex = null;
+        SoundFX.cardSelect();
+        syncMyStatus();
+        renderAll();
+        showGmProModal();
+      };
+      modal.querySelector("#proHurtOpp").onclick = () => {
+        state.opp.hp = Math.max(0, state.opp.hp - 40);
+        SoundFX.attack();
+        sendNet({ type: "GM_DAMAGE", amount: 40 });
+        renderAll();
+        if (state.opp.hp <= 0) {
+          closeModal();
+          finishMatch(true);
+        }
+      };
+      modal.querySelector("#proSkipOpp").onclick = () => {
+        if (!state.isMyTurn && !state.gameOver) {
+          sendNet({ type: "FORCE_SKIP_TO_OPP" });
+          beginMyTurn();
+          closeModal();
+        }
+      };
+      modal.querySelector("#proSpawnCard").onclick = () => {
+        const cid = modal.querySelector("#proCardSelect").value;
         if (state.hand.length < 9) {
           state.hand.push(cid);
           SoundFX.cardSelect();
