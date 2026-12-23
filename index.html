@@ -1,0 +1,573 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>深淵塔樓：暗影契約</title>
+  <style>
+    :root {
+      --bg: #0f0c18;
+      --panel: #1a1528;
+      --panel-2: #241d38;
+      --border: #4b3a73;
+      --accent: #9333ea;
+      --gold: #facc15;
+      --text: #f3f4f6;
+      --muted: #a1a1aa;
+      --danger: #ef4444;
+      --ok: #22c55e;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+      background: radial-gradient(circle at top, #23183d, var(--bg) 60%);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 14px 20px;
+      background: rgba(15, 12, 24, 0.9);
+      border-bottom: 1px solid var(--border);
+    }
+    .title { font-size: 20px; font-weight: 800; color: var(--gold); letter-spacing: 1px; }
+    .stats-bar { display: flex; flex-wrap: wrap; gap: 10px; font-size: 13px; align-items: center; }
+    .badge {
+      padding: 4px 10px;
+      border-radius: 99px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+    }
+    .badge-gold { color: var(--gold); border-color: #a16207; }
+    main {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 18px;
+      display: grid;
+      grid-template-columns: 1.5fr 1fr;
+      gap: 16px;
+    }
+    @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+    .card-box {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    h2, h3 { margin: 0 0 10px; font-size: 16px; color: var(--gold); }
+    .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    select, input, button {
+      font: inherit;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+    select, input {
+      padding: 8px 10px;
+      background: #120e1c;
+      color: var(--text);
+    }
+    button {
+      padding: 8px 14px;
+      background: var(--accent);
+      color: #fff;
+      font-weight: 600;
+      cursor: pointer;
+      border: none;
+    }
+    button:hover { filter: brightness(1.12); }
+    .btn-gold { background: #b45309; }
+    .btn-outline { background: transparent; border: 1px solid var(--border); }
+    .battle-arena {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin: 12px 0;
+    }
+    .fighter {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+    }
+    .hp-bar {
+      height: 10px;
+      background: #0d0a14;
+      border-radius: 99px;
+      overflow: hidden;
+      margin-top: 6px;
+    }
+    .hp-fill { height: 100%; background: linear-gradient(90deg, #dc2626, #f97316); transition: width 0.2s; }
+    .hand {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(135px, 1fr));
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .play-card {
+      background: #1f1833;
+      border: 1px solid #6d4aff;
+      border-radius: 10px;
+      padding: 10px;
+      text-align: left;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-height: 108px;
+    }
+    .play-card:hover { border-color: var(--gold); transform: translateY(-2px); }
+    .play-card.dev-card { border-color: var(--gold); background: #2c1a12; }
+    .chat-box, .log-box {
+      height: 170px;
+      overflow-y: auto;
+      background: #0e0b16;
+      border: 1px solid #2e2447;
+      border-radius: 8px;
+      padding: 10px;
+      font-size: 13px;
+      margin-bottom: 8px;
+    }
+    .msg-private { color: var(--gold); }
+    .muted { color: var(--muted); font-size: 12px; }
+    #dev-panel {
+      display: none;
+      margin-top: 14px;
+      border-color: var(--gold);
+    }
+    .code-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      padding: 3px 0;
+      border-bottom: 1px dashed #32274d;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="title">⚔ 深淵塔樓：暗影契約</div>
+    <div class="stats-bar">
+      <span class="badge" id="ui-role">一般玩家</span>
+      <span class="badge badge-gold">💰 <span id="ui-gold">100</span> 金幣</span>
+      <span class="badge">段位：<span id="ui-rank">1 / 30</span></span>
+      <span class="badge">牌庫：<span id="ui-deck-count">20</span> 張</span>
+    </div>
+  </header>
+
+  <main>
+    <!-- 左側：對戰區域 -->
+    <section class="card-box">
+      <div class="row" style="justify-content:space-between;">
+        <h2>快速對戰模擬</h2>
+        <div class="row">
+          <label class="muted">血量檔位：</label>
+          <select id="hp-tier-select">
+            <option value="60">60 HP</option>
+            <option value="100">100 HP</option>
+            <option value="250">250 HP</option>
+            <option value="500">500 HP</option>
+            <option value="1000">1000 HP</option>
+          </select>
+          <button onclick="startBattle()">開始 / 重開對戰</button>
+        </div>
+      </div>
+
+      <div class="battle-arena">
+        <div class="fighter">
+          <strong>我方</strong>（魔力：<span id="p-mana">10</span>/10 ｜ 護盾：<span id="p-shield">0</span>）
+          <div class="muted">HP：<span id="p-hp">60</span> / <span id="p-maxhp">60</span></div>
+          <div class="hp-bar"><div id="p-hp-bar" class="hp-fill" style="width:100%"></div></div>
+        </div>
+        <div class="fighter">
+          <strong>對手</strong>（護盾：<span id="e-shield">0</span>）
+          <div class="muted">HP：<span id="e-hp">60</span> / <span id="e-maxhp">60</span></div>
+          <div class="hp-bar"><div id="e-hp-bar" class="hp-fill" style="width:100%"></div></div>
+        </div>
+      </div>
+
+      <div class="row" style="justify-content:space-between;">
+        <div class="muted">第 <span id="turn-num">1</span> 回合（每回合開始魔力直接回滿至 10 點）</div>
+        <div class="row">
+          <button class="btn-outline" onclick="activeDraw()">主動抽牌 (2 魔力)</button>
+          <button class="btn-gold" onclick="endTurn()">結束回合</button>
+        </div>
+      </div>
+
+      <div id="hand-area" class="hand"></div>
+      <div id="battle-log" class="log-box" style="height:120px; margin-top:12px;"></div>
+    </section>
+
+    <!-- 右側：大廳聊天室 & 開發者面板 & 交易 -->
+    <section style="display:flex; flex-direction:column; gap:16px;">
+      <div class="card-box">
+        <h2>大廳聊天室</h2>
+        <div id="chat-box" class="chat-box"></div>
+        <div class="row">
+          <input id="chat-input" style="flex:1;" placeholder="輸入訊息（支援管理員代碼私密兌換）" />
+          <button onclick="sendChat()">送出</button>
+        </div>
+      </div>
+
+      <div class="card-box">
+        <h2>簡易交易系統（無管理員攔截）</h2>
+        <div class="muted" style="margin-bottom:8px;">可與測試夥伴自由交換金幣與卡牌（原子性驗證）。</div>
+        <div class="row">
+          <input id="trade-gold" type="number" min="0" value="20" style="width:90px;" />
+          <select id="trade-card">
+            <option value="B-01">基礎斬擊 (B-01)</option>
+            <option value="C-01">微光聚能 (C-01)</option>
+            <option value="K-01">疾風連刺 (K-01)</option>
+          </select>
+          <button onclick="simulateTrade()">發起交易</button>
+        </div>
+        <div id="trade-msg" class="muted" style="margin-top:6px;"></div>
+      </div>
+
+      <div id="dev-panel" class="card-box">
+        <h2>⚙ 開發人員控制台（已排除於排行榜）</h2>
+        <div class="row" style="margin-bottom:8px;">
+          <input id="dev-gold-input" type="number" value="1000" min="1" style="width:110px;" />
+          <button class="btn-gold" onclick="handleDevGold()">發給自己金幣</button>
+          <button onclick="handleUnlockDevCards()">解鎖管理員卡牌</button>
+        </div>
+        <div id="dev-senior-box" style="display:none; margin-top:8px;">
+          <h3 style="font-size:13px;">測試碼佔位狀態（高級限定）</h3>
+          <div id="dev-codes-list"></div>
+        </div>
+        <h3 style="font-size:13px; margin-top:10px;">操作日誌</h3>
+        <div id="dev-logs" class="log-box" style="height:100px;"></div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    // ==========================================
+    // 卡牌資料庫（初始卡 + 開發者專屬卡）
+    // ==========================================
+    const CARD_DB = {
+      'B-01': { id: 'B-01', name: '基礎斬擊', cost: 1, dmg: 2, desc: '造成 2 點傷害' },
+      'B-02': { id: 'B-02', name: '舉盾格擋', cost: 1, shield: 3, desc: '獲得 3 點護盾' },
+      'B-03': { id: 'B-03', name: '重型橫掃', cost: 2, dmg: 4, desc: '造成 4 點傷害' },
+      'B-04': { id: 'B-04', name: '堅固防線', cost: 2, shield: 5, desc: '獲得 5 點護盾' },
+      'B-05': { id: 'B-05', name: '戰術洞察', cost: 2, shield: 2, draw: 1, desc: '抽 1 張牌並獲得 2 護盾' },
+      'B-06': { id: 'B-06', name: '緊急包紮', cost: 2, heal: 4, desc: '回復 4 點生命' },
+      'B-07': { id: 'B-07', name: '十字斬', cost: 3, dmg: 6, desc: '造成 6 點傷害' },
+      'C-01': { id: 'C-01', name: '微光聚能', cost: 2, dmg: 6, desc: '蓄力感：造成 6 點傷害' },
+      'K-01': { id: 'K-01', name: '疾風連刺', cost: 1, dmg: 2, comboDmg: 4, desc: '造成 2 傷（連擊 4 傷）' },
+      'K-02': { id: 'K-02', name: '順勢格擋', cost: 1, shield: 2, desc: '獲得 2 點護盾' },
+      'D-01': { id: 'D-01', name: '暗火餘燼', cost: 2, dmg: 2, burn: 2, desc: '造成 2 傷並施加 2 層燃燒' },
+      'I-01': { id: 'I-01', name: '擾亂飛刃', cost: 1, dmg: 2, desc: '造成 2 傷並擾亂對手' },
+      'DEV-01': { id: 'DEV-01', name: '管理員之怒', cost: 1, dmg: 999, devOnly: true, minTier: 'mid', desc: '無視護盾造成 999 傷' },
+      'DEV-02': { id: 'DEV-02', name: '魔力無限', cost: 0, mana: 10, draw: 3, devOnly: true, minTier: 'mid', desc: '回 10 魔力並抽 3 張牌' },
+      'DEV-03': { id: 'DEV-03', name: '全狀態凍結', cost: 0, heal: 100, devOnly: true, minTier: 'senior', desc: '高級限定：回復 100 生命' },
+    };
+
+    const STARTER_DECK = [
+      'B-01','B-01','B-01','B-02','B-02','B-02',
+      'B-03','B-03','B-04','B-04','B-05','B-06',
+      'C-01','C-01','K-01','K-01','K-02','D-01','I-01','B-07'
+    ];
+
+    // 開發人員測試碼（提醒：公開 GitHub 時建議移至後端環境變數）
+    const DEV_INVITE_CODES = {
+      'YEEPRO1': { tier: 'senior', usedBy: null },
+      'YEEPRO2': { tier: 'senior', usedBy: null },
+      'YEE1': { tier: 'mid', usedBy: null },
+      'YEE2': { tier: 'mid', usedBy: null },
+      'YEE3': { tier: 'mid', usedBy: null },
+      'YEE4': { tier: 'mid', usedBy: null },
+      'YEE5': { tier: 'mid', usedBy: null },
+      'YEE6': { tier: 'mid', usedBy: null },
+      'YEE7': { tier: 'mid', usedBy: null },
+      'YEE8': { tier: 'mid', usedBy: null },
+    };
+
+    const DEV_LOGS = [];
+    const currentPlayer = {
+      uid: 'P_' + Math.floor(Math.random() * 90000 + 10000),
+      accountName: '冒險者',
+      role: 'player',
+      excludeFromLeaderboard: false,
+      gold: 100,
+      rankTier: 1,
+      ownedCards: STARTER_DECK.reduce((acc, id) => { acc[id] = (acc[id] || 0) + 1; return acc; }, {}),
+      activeDeck: [...STARTER_DECK],
+    };
+
+    const battle = {
+      turn: 1, maxHp: 60,
+      pHp: 60, pShield: 0, pMana: 10, playedThisTurn: 0,
+      eHp: 60, eShield: 0, eBurn: 0,
+      deck: [], hand: [], over: false,
+    };
+
+    function shuffle(arr) {
+      const a = [...arr];
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [a[i], a[j]] = [a[j], a[i]];
+      }
+      return a;
+    }
+
+    function addBattleLog(text) {
+      const el = document.getElementById('battle-log');
+      const div = document.createElement('div');
+      div.textContent = text;
+      el.appendChild(div);
+      el.scrollTop = el.scrollHeight;
+    }
+
+    function startBattle() {
+      const tierHp = Number(document.getElementById('hp-tier-select').value);
+      battle.maxHp = tierHp;
+      battle.pHp = tierHp;
+      battle.eHp = tierHp;
+      battle.pShield = 0;
+      battle.eShield = 0;
+      battle.eBurn = 0;
+      battle.pMana = 10;
+      battle.turn = 1;
+      battle.playedThisTurn = 0;
+      battle.over = false;
+      battle.deck = shuffle(currentPlayer.activeDeck);
+      battle.hand = [];
+      document.getElementById('battle-log').innerHTML = '';
+      for (let i = 0; i < 4; i++) drawOne(true);
+      addBattleLog(`對戰開始！血量上限 ${tierHp} HP，魔力 10/10。`);
+      renderAll();
+    }
+
+    function drawOne(free = false) {
+      if (battle.deck.length === 0) {
+        battle.deck = shuffle(currentPlayer.activeDeck);
+      }
+      if (!free) {
+        if (battle.pMana < 2) { addBattleLog('魔力不足，主動抽牌需要 2 點魔力。'); return; }
+        battle.pMana -= 2;
+      }
+      const cardId = battle.deck.pop();
+      battle.hand.push(cardId);
+      renderAll();
+    }
+
+    function activeDraw() {
+      if (battle.over) return;
+      drawOne(false);
+      addBattleLog('花費 2 點魔力主動抽了 1 張牌。');
+    }
+
+    function dealDamageToEnemy(rawDmg, ignoreShield = false) {
+      let dmg = rawDmg;
+      if (!ignoreShield && battle.eShield > 0) {
+        const blocked = Math.min(battle.eShield, dmg);
+        battle.eShield -= blocked;
+        dmg -= blocked;
+      }
+      battle.eHp = Math.max(0, battle.eHp - dmg);
+      if (battle.eHp <= 0) {
+        battle.over = true;
+        currentPlayer.gold += 20;
+        addBattleLog('🏆 勝利！獲得 20 金幣。');
+      }
+    }
+
+    function playCard(index) {
+      if (battle.over) return;
+      const cardId = battle.hand[index];
+      const card = CARD_DB[cardId];
+      if (!card || battle.pMana < card.cost) {
+        addBattleLog('魔力不足，無法打出這張卡。');
+        return;
+      }
+      battle.pMana -= card.cost;
+      battle.hand.splice(index, 1);
+
+      if (card.dmg) {
+        const totalDmg = (card.comboDmg && battle.playedThisTurn > 0) ? card.comboDmg : card.dmg;
+        dealDamageToEnemy(totalDmg, !!card.devOnly);
+        addBattleLog(`打出【${card.name}】，造成 ${totalDmg} 點傷害！`);
+      }
+      if (card.shield) {
+        battle.pShield += card.shield;
+        addBattleLog(`打出【${card.name}】，獲得 ${card.shield} 點護盾。`);
+      }
+      if (card.heal) {
+        battle.pHp = Math.min(battle.maxHp, battle.pHp + card.heal);
+        addBattleLog(`打出【${card.name}】，回復 ${card.heal} 點生命。`);
+      }
+      if (card.burn) {
+        battle.eBurn += card.burn;
+      }
+      if (card.mana) {
+        battle.pMana = Math.min(10, battle.pMana + card.mana);
+      }
+      if (card.draw) {
+        for (let i = 0; i < card.draw; i++) drawOne(true);
+      }
+      battle.playedThisTurn++;
+      renderAll();
+    }
+
+    function endTurn() {
+      if (battle.over) return;
+      // 燃燒結算
+      if (battle.eBurn > 0) {
+        dealDamageToEnemy(battle.eBurn, true);
+        addBattleLog(`對手受到 ${battle.eBurn} 點燃燒傷害。`);
+        battle.eBurn = Math.max(0, battle.eBurn - 1);
+      }
+      if (!battle.over) {
+        // 敵方簡易反擊
+        let eDmg = 4;
+        if (battle.pShield > 0) {
+          const blk = Math.min(battle.pShield, eDmg);
+          battle.pShield -= blk;
+          eDmg -= blk;
+        }
+        battle.pHp = Math.max(0, battle.pHp - eDmg);
+        addBattleLog(`對手發動攻擊，造成 ${eDmg} 點實際傷害。`);
+        if (battle.pHp <= 0) {
+          battle.over = true;
+          currentPlayer.gold += 8;
+          addBattleLog('戰敗，獲得 8 金幣安慰獎。');
+        }
+      }
+      if (!battle.over) {
+        battle.turn++;
+        battle.pMana = 10; // 直接回滿 10 點
+        battle.playedThisTurn = 0;
+        drawOne(true);
+      }
+      renderAll();
+    }
+
+    // 聊天室與開發代碼私密攔截
+    function appendChat(sender, text, isPrivate = false) {
+      const box = document.getElementById('chat-box');
+      const div = document.createElement('div');
+      if (isPrivate) div.className = 'msg-private';
+      div.textContent = `${isPrivate ? '[系統私密] ' : ''}${sender}：${text}`;
+      box.appendChild(div);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function sendChat() {
+      const input = document.getElementById('chat-input');
+      const raw = input.value.trim();
+      input.value = '';
+      if (!raw) return;
+
+      const code = raw.toUpperCase();
+      if (Object.prototype.hasOwnProperty.call(DEV_INVITE_CODES, code)) {
+        const rec = DEV_INVITE_CODES[code];
+        if (rec.usedBy) {
+          appendChat('系統', '此測試碼已被佔位（已使用）。', true);
+          return;
+        }
+        rec.usedBy = currentPlayer.uid;
+        currentPlayer.role = rec.tier === 'senior' ? 'dev_senior' : 'dev_mid';
+        currentPlayer.excludeFromLeaderboard = true;
+        DEV_LOGS.unshift(`[${new Date().toLocaleTimeString()}] 兌換 ${code} -> ${currentPlayer.role}`);
+        appendChat('系統', `兌換成功！已升級為「${rec.tier === 'senior' ? '高級' : '中級'}開發人員」（不入排行榜）。`, true);
+        renderAll();
+        return;
+      }
+      appendChat(currentPlayer.accountName, raw, false);
+    }
+
+    document.getElementById('chat-input').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') sendChat();
+    });
+
+    function handleDevGold() {
+      const amt = Math.floor(Number(document.getElementById('dev-gold-input').value));
+      if (amt > 0) {
+        currentPlayer.gold += amt;
+        DEV_LOGS.unshift(`[${new Date().toLocaleTimeString()}] 發放 ${amt} 金幣`);
+        renderAll();
+      }
+    }
+
+    function handleUnlockDevCards() {
+      ['DEV-01', 'DEV-02', 'DEV-03'].forEach(id => {
+        const c = CARD_DB[id];
+        if (currentPlayer.role === 'dev_senior' || c.minTier === 'mid') {
+          currentPlayer.ownedCards[id] = 3;
+          if (!currentPlayer.activeDeck.includes(id)) currentPlayer.activeDeck.push(id);
+        }
+      });
+      DEV_LOGS.unshift(`[${new Date().toLocaleTimeString()}] 解鎖管理員專屬卡牌`);
+      renderAll();
+    }
+
+    function simulateTrade() {
+      const g = Math.max(0, Math.floor(Number(document.getElementById('trade-gold').value)));
+      const cid = document.getElementById('trade-card').value;
+      const msg = document.getElementById('trade-msg');
+      if (currentPlayer.gold < g) { msg.textContent = '交易失敗：金幣不足。'; return; }
+      currentPlayer.gold -= g;
+      currentPlayer.ownedCards[cid] = (currentPlayer.ownedCards[cid] || 0) + 1;
+      msg.textContent = `交易成功！已用 ${g} 金幣換得 1 張【${CARD_DB[cid].name}】。`;
+      renderAll();
+    }
+
+    function renderAll() {
+      document.getElementById('ui-gold').textContent = currentPlayer.gold;
+      document.getElementById('ui-rank').textContent = `${currentPlayer.rankTier} / 30`;
+      document.getElementById('ui-deck-count').textContent = currentPlayer.activeDeck.length;
+
+      const roleEl = document.getElementById('ui-role');
+      const devPanel = document.getElementById('dev-panel');
+      if (currentPlayer.role === 'dev_senior') {
+        roleEl.textContent = '高級開發人員 (不入榜)';
+        devPanel.style.display = 'block';
+        document.getElementById('dev-senior-box').style.display = 'block';
+      } else if (currentPlayer.role === 'dev_mid') {
+        roleEl.textContent = '中級開發人員 (不入榜)';
+        devPanel.style.display = 'block';
+        document.getElementById('dev-senior-box').style.display = 'none';
+      } else {
+        roleEl.textContent = '一般玩家';
+        devPanel.style.display = 'none';
+      }
+
+      document.getElementById('p-hp').textContent = battle.pHp;
+      document.getElementById('p-maxhp').textContent = battle.maxHp;
+      document.getElementById('p-hp-bar').style.width = `${(battle.pHp / battle.maxHp) * 100}%`;
+      document.getElementById('p-shield').textContent = battle.pShield;
+      document.getElementById('p-mana').textContent = battle.pMana;
+      document.getElementById('e-hp').textContent = battle.eHp;
+      document.getElementById('e-maxhp').textContent = battle.maxHp;
+      document.getElementById('e-hp-bar').style.width = `${(battle.eHp / battle.maxHp) * 100}%`;
+      document.getElementById('e-shield').textContent = battle.eShield;
+      document.getElementById('turn-num').textContent = battle.turn;
+
+      const handArea = document.getElementById('hand-area');
+      handArea.innerHTML = battle.hand.map((id, idx) => {
+        const c = CARD_DB[id];
+        return `<div class="play-card ${c.devOnly ? 'dev-card' : ''}" onclick="playCard(${idx})">
+          <div><strong style="color:#facc15;">[${c.cost}] ${c.name}</strong></div>
+          <div class="muted">${c.desc}</div>
+        </div>`;
+      }).join('');
+
+      document.getElementById('dev-codes-list').innerHTML = Object.entries(DEV_INVITE_CODES)
+        .map(([k, v]) => `<div class="code-row"><span>${k} (${v.tier === 'senior' ? '高級' : '中級'})</span><span style="color:${v.usedBy ? '#f87171' : '#4ade80'}">${v.usedBy ? '已佔位' : '可用'}</span></div>`)
+        .join('');
+
+      document.getElementById('dev-logs').innerHTML = DEV_LOGS.length
+        ? DEV_LOGS.map(l => `<div>${l}</div>`).join('')
+        : '<div class="muted">尚無日誌</div>';
+    }
+
+    appendChat('系統', '歡迎來到深淵塔樓：暗影契約！', true);
+    startBattle();
+  </script>
+</body>
+</html>
