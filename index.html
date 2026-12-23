@@ -5,10 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>深淵塔樓：暗影契約 - 線上房號 PVP 對戰</title>
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
   <style>
     :root {
       --bg-dark: #090b10;
-      --bg-panel: rgba(16, 20, 31, 0.94);
+      --bg-panel: rgba(16, 20, 31, 0.78);
       --border-gold: #c8a256;
       --gold-light: #f3d285;
       --crimson: #e63946;
@@ -49,6 +50,67 @@
     #bgCanvas { z-index: 0; }
     #aimCanvas { z-index: 60; }
 
+    /* 3秒技能施放動畫覆蓋層 */
+    #skillAnimOverlay {
+      position: fixed;
+      inset: 0;
+      z-index: 95;
+      pointer-events: none;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      background: radial-gradient(circle, rgba(243, 210, 133, 0.25) 0%, rgba(9, 11, 16, 0.82) 75%);
+      backdrop-filter: blur(4px);
+    }
+    #skillAnimOverlay.active {
+      display: flex;
+      animation: skillFade 3s ease forwards;
+    }
+    @keyframes skillFade {
+      0% { opacity: 0; transform: scale(0.8); }
+      12% { opacity: 1; transform: scale(1.05); }
+      82% { opacity: 1; transform: scale(1); }
+      100% { opacity: 0; transform: scale(1.15); }
+    }
+    .skill-anim-icon {
+      font-size: 6rem;
+      filter: drop-shadow(0 0 28px #f3d285);
+      animation: iconPulse 0.6s ease-in-out infinite alternate;
+    }
+    @keyframes iconPulse {
+      from { transform: scale(1); }
+      to { transform: scale(1.18); }
+    }
+    .skill-anim-name {
+      margin-top: 14px;
+      font-size: 2rem;
+      font-weight: 900;
+      color: var(--gold-light);
+      letter-spacing: 3px;
+      text-shadow: 0 4px 16px rgba(0, 0, 0, 0.9);
+    }
+    .skill-anim-bar {
+      width: 220px;
+      height: 6px;
+      background: rgba(255, 255, 255, 0.2);
+      border-radius: 999px;
+      overflow: hidden;
+      margin-top: 16px;
+    }
+    .skill-anim-bar-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #f3d285, #ef4444);
+    }
+    #skillAnimOverlay.active .skill-anim-bar-fill {
+      animation: barFill 3s linear forwards;
+    }
+    @keyframes barFill {
+      from { width: 0%; }
+      to { width: 100%; }
+    }
+
     /* 大廳連線畫面 */
     #lobbyScreen {
       position: fixed;
@@ -62,7 +124,7 @@
     }
 
     .lobby-card {
-      background: var(--bg-panel);
+      background: rgba(16, 20, 31, 0.94);
       border: 1.5px solid var(--border-gold);
       border-radius: 20px;
       padding: 26px 22px;
@@ -83,7 +145,7 @@
     .lobby-sub {
       color: var(--text-muted);
       font-size: 0.88rem;
-      margin-bottom: 20px;
+      margin-bottom: 18px;
     }
 
     .lobby-section {
@@ -165,12 +227,14 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      background: var(--bg-panel);
+      background: rgba(16, 20, 31, 0.92);
       border: 1px solid rgba(200, 162, 86, 0.35);
       border-radius: 12px;
       padding: 8px 14px;
       backdrop-filter: blur(8px);
       gap: 8px;
+      position: relative;
+      z-index: 10;
     }
 
     #roomTriggerBox {
@@ -213,7 +277,6 @@
       cursor: pointer;
     }
 
-    /* 戰鬥日誌提示條 */
     #battleLog {
       position: fixed;
       top: 56px;
@@ -235,21 +298,30 @@
     .arena {
       flex: 1;
       display: flex;
-      align-items: center;
+      align-items: flex-end;
       justify-content: space-around;
       gap: 16px;
-      padding: 22px 4px 6px;
+      padding: 22px 4px 14px;
       position: relative;
       min-height: 0;
     }
 
+    #threeContainer {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+    }
+
     .combatant-card {
       position: relative;
+      z-index: 2;
       width: 265px;
       background: var(--bg-panel);
+      backdrop-filter: blur(6px);
       border: 1.5px solid rgba(148, 163, 184, 0.25);
       border-radius: 16px;
-      padding: 14px;
+      padding: 12px 14px;
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -280,15 +352,9 @@
       font-weight: 700;
     }
 
-    .avatar-box {
-      font-size: 3.3rem;
-      line-height: 1;
-      margin: 6px 0;
-    }
-
     .combatant-name {
       font-weight: 800;
-      font-size: 1rem;
+      font-size: 0.98rem;
       margin-bottom: 8px;
     }
 
@@ -336,6 +402,7 @@
     .badge-block { background: rgba(58, 134, 255, 0.22); border: 1px solid var(--shield-blue); color: #93c5fd; }
     .badge-str { background: rgba(245, 158, 11, 0.22); border: 1px solid #f59e0b; color: #fcd34d; }
     .badge-vuln { background: rgba(155, 93, 229, 0.25); border: 1px solid var(--curse-purple); color: #d8b4fe; }
+    .badge-god { background: rgba(245, 158, 11, 0.32); border: 1px solid #fde047; color: #fef08a; }
 
     #castZoneHint {
       position: absolute;
@@ -351,6 +418,7 @@
       pointer-events: none;
       opacity: 0;
       transition: opacity 0.18s;
+      z-index: 15;
     }
     #castZoneHint.visible { opacity: 1; }
 
@@ -358,6 +426,8 @@
       display: flex;
       flex-direction: column;
       gap: 8px;
+      position: relative;
+      z-index: 10;
     }
 
     .hud-controls {
@@ -590,15 +660,19 @@
       display: flex;
       gap: 8px;
       margin-top: 10px;
+      flex-wrap: wrap;
     }
     .gm-select {
       flex: 1;
+      min-width: 120px;
       background: #090b10;
       color: #fff;
       border: 1px solid var(--border-gold);
       border-radius: 8px;
       padding: 8px;
       font-size: 0.88rem;
+      user-select: text;
+      -webkit-user-select: text;
     }
     .xray-box {
       background: rgba(2, 6, 23, 0.75);
@@ -611,20 +685,14 @@
     }
 
     @media (max-width: 680px) {
-      .arena { flex-direction: column; justify-content: center; gap: 14px; }
+      .arena { justify-content: space-between; gap: 8px; padding-bottom: 6px; }
       .combatant-card {
-        width: 92%;
-        max-width: 360px;
-        flex-direction: row;
-        justify-content: space-between;
-        padding: 10px 14px;
-        gap: 12px;
+        width: 48%;
+        padding: 8px 10px;
       }
-      .avatar-box { font-size: 2.5rem; margin: 0; }
-      .combatant-info { flex: 1; text-align: left; }
-      .combatant-name { margin-bottom: 4px; font-size: 0.92rem; }
-      .status-row { justify-content: flex-start; margin-top: 5px; }
-      .opp-hand-badge { top: -12px; right: 12px; font-size: 0.72rem; }
+      .combatant-name { margin-bottom: 4px; font-size: 0.82rem; }
+      .status-row { margin-top: 4px; }
+      .opp-hand-badge { top: -12px; right: 6px; font-size: 0.68rem; }
       .hand-area { justify-content: flex-start; min-height: 168px; }
       .card { width: 118px; min-width: 118px; height: 160px; padding: 8px 7px; }
       .card-icon { font-size: 1.65rem; }
@@ -636,17 +704,30 @@
 </head>
 <body>
   <canvas id="bgCanvas"></canvas>
+  <div id="threeContainer"></div>
   <canvas id="aimCanvas"></canvas>
+
+  <!-- 3秒技能動畫覆蓋層 -->
+  <div id="skillAnimOverlay">
+    <div class="skill-anim-icon" id="skillAnimIcon">☄️</div>
+    <div class="skill-anim-name" id="skillAnimName">煉獄新星</div>
+    <div class="skill-anim-bar"><div class="skill-anim-bar-fill"></div></div>
+  </div>
 
   <!-- 線上連線大廳 -->
   <div id="lobbyScreen">
     <div class="lobby-card">
       <h1 class="lobby-title">⚔️ 深淵塔樓 PVP</h1>
-      <p class="lobby-sub">免伺服器 P2P 即時連線對戰（電腦 / 手機跨平台互通）</p>
+      <p class="lobby-sub">免伺服器 P2P 即時連線對戰（3D 動態對決）</p>
 
       <div class="lobby-section">
         <div style="font-weight:700;color:#e2e8f0;">方法一：建立房間（房主先手）</div>
         <div class="room-code-display" id="myRoomCode" title="點擊複製房號">生成中...</div>
+        <div style="margin: 10px 0; display:flex; align-items:center; justify-content:center; gap:8px;">
+          <label for="customMaxHpInput" style="font-size:0.86rem; color:#e2e8f0;">開場血量上限：</label>
+          <input type="number" id="customMaxHpInput" value="60" min="1" max="99999"
+            style="width:100px; text-align:center; padding:6px; border-radius:8px; border:1px solid var(--border-gold); background:#090b10; color:#fff; font-weight:800; user-select:text; -webkit-user-select:text;" />
+        </div>
         <div style="font-size:0.78rem;color:#94a3b8;">點擊上方房號複製並傳給好友，等待加入即自動開戰</div>
       </div>
 
@@ -678,31 +759,25 @@
     <main class="arena">
       <div id="castZoneHint">⬆️ 放開滑鼠或手指以施放卡牌</div>
 
+      <!-- 自己資訊卡 -->
+      <section class="combatant-card" id="meBox" style="order: 1;">
+        <div class="combatant-name" id="meName">你（暗影法師）</div>
+        <div class="hp-wrapper">
+          <div class="hp-fill" id="meHpBar" style="width: 100%; background: linear-gradient(90deg, #059669, #10b981);"></div>
+          <div class="hp-text" id="meHpText">60 / 60</div>
+        </div>
+        <div class="status-row" id="meStatuses"></div>
+      </section>
+
       <!-- 對手資訊卡 -->
       <section class="combatant-card" id="oppBox" style="order: 2;">
         <div class="opp-hand-badge" id="oppHandBadge">🃏 手牌 5 張</div>
-        <div class="avatar-box" id="oppAvatar">🦹‍♂️</div>
-        <div class="combatant-info">
-          <div class="combatant-name" id="oppName">對手契約者</div>
-          <div class="hp-wrapper">
-            <div class="hp-fill" id="oppHpBar" style="width: 100%; background: linear-gradient(90deg, #b91c1c, #ef4444);"></div>
-            <div class="hp-text" id="oppHpText">60 / 60</div>
-          </div>
-          <div class="status-row" id="oppStatuses"></div>
+        <div class="combatant-name" id="oppName">對手契約者</div>
+        <div class="hp-wrapper">
+          <div class="hp-fill" id="oppHpBar" style="width: 100%; background: linear-gradient(90deg, #b91c1c, #ef4444);"></div>
+          <div class="hp-text" id="oppHpText">60 / 60</div>
         </div>
-      </section>
-
-      <!-- 自己資訊卡 -->
-      <section class="combatant-card" id="meBox" style="order: 1;">
-        <div class="avatar-box" id="meAvatar">🧙‍♂️</div>
-        <div class="combatant-info">
-          <div class="combatant-name" id="meName">你（暗影法師）</div>
-          <div class="hp-wrapper">
-            <div class="hp-fill" id="meHpBar" style="width: 100%; background: linear-gradient(90deg, #059669, #10b981);"></div>
-            <div class="hp-text" id="meHpText">60 / 60</div>
-          </div>
-          <div class="status-row" id="meStatuses"></div>
-        </div>
+        <div class="status-row" id="oppStatuses"></div>
       </section>
     </main>
 
@@ -770,6 +845,152 @@
       };
     })();
 
+    /* ================= 3D 小人動畫引擎 (Three.js) ================= */
+    const Arena3D = (() => {
+      let scene, camera, renderer, initialized = false;
+      let meChar, oppChar;
+      const clock = new THREE.Clock();
+
+      function createCharacter(bodyColor, cloakColor) {
+        const group = new THREE.Group();
+
+        const body = new THREE.Mesh(
+          new THREE.CapsuleGeometry(0.42, 0.8, 4, 8),
+          new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.4 })
+        );
+        body.position.y = 0.85;
+        group.add(body);
+
+        const head = new THREE.Mesh(
+          new THREE.SphereGeometry(0.36, 16, 16),
+          new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.5 })
+        );
+        head.position.y = 1.75;
+        group.add(head);
+
+        const hat = new THREE.Mesh(
+          new THREE.ConeGeometry(0.42, 0.7, 12),
+          new THREE.MeshStandardMaterial({ color: cloakColor, roughness: 0.3 })
+        );
+        hat.position.y = 2.25;
+        group.add(hat);
+
+        const shield = new THREE.Mesh(
+          new THREE.SphereGeometry(1.15, 20, 20),
+          new THREE.MeshBasicMaterial({
+            color: 0x3a86ff,
+            transparent: true,
+            opacity: 0.35,
+            wireframe: true
+          })
+        );
+        shield.position.y = 1.2;
+        shield.visible = false;
+        group.add(shield);
+
+        group.userData = {
+          baseX: 0,
+          action: "idle",
+          actionTime: 0,
+          bodyMat: body.material,
+          origColor: bodyColor,
+          shield
+        };
+        return group;
+      }
+
+      function init() {
+        if (initialized || typeof THREE === "undefined") return;
+        const container = document.getElementById("threeContainer");
+        if (!container) return;
+
+        initialized = true;
+        scene = new THREE.Scene();
+        camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+        camera.position.set(0, 3.0, 9.0);
+        camera.lookAt(0, 1.0, 0);
+
+        renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        container.innerHTML = "";
+        container.appendChild(renderer.domElement);
+
+        scene.add(new THREE.AmbientLight(0xffffff, 0.8));
+        const dirLight = new THREE.DirectionalLight(0xf3d285, 1.3);
+        dirLight.position.set(4, 8, 6);
+        scene.add(dirLight);
+
+        meChar = createCharacter(0x10b981, 0x065f46);
+        meChar.position.x = -2.4;
+        meChar.userData.baseX = -2.4;
+        scene.add(meChar);
+
+        oppChar = createCharacter(0xef4444, 0x7f1d1d);
+        oppChar.position.x = 2.4;
+        oppChar.userData.baseX = 2.4;
+        scene.add(oppChar);
+
+        window.addEventListener("resize", () => {
+          camera.aspect = window.innerWidth / window.innerHeight;
+          camera.updateProjectionMatrix();
+          renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        animate();
+      }
+
+      function trigger(who, action) {
+        const char = who === "me" ? meChar : oppChar;
+        if (!char) return;
+        char.userData.action = action;
+        char.userData.actionTime = 0;
+      }
+
+      function updateCharacter(char, dt, dir) {
+        if (!char) return;
+        const d = char.userData;
+        d.actionTime += dt;
+
+        if (d.action === "idle") {
+          char.position.x = d.baseX;
+          char.position.y = Math.sin(clock.elapsedTime * 2.5) * 0.08;
+          char.rotation.z = 0;
+          d.shield.visible = false;
+          d.bodyMat.color.setHex(d.origColor);
+        } else if (d.action === "attack") {
+          const t = Math.min(d.actionTime / 0.75, 1);
+          char.position.x = d.baseX + Math.sin(t * Math.PI) * 2.6 * dir;
+          char.rotation.z = -Math.sin(t * Math.PI) * 0.38 * dir;
+          if (t >= 1) d.action = "idle";
+        } else if (d.action === "shield") {
+          d.shield.visible = true;
+          d.shield.rotation.y += dt * 4;
+          if (d.actionTime > 1.3) d.action = "idle";
+        } else if (d.action === "buff") {
+          const t = Math.min(d.actionTime / 0.85, 1);
+          char.position.y = Math.sin(t * Math.PI) * 1.2;
+          if (t >= 1) d.action = "idle";
+        } else if (d.action === "hurt") {
+          const t = Math.min(d.actionTime / 0.6, 1);
+          char.position.x = d.baseX - Math.sin(t * Math.PI) * 0.65 * dir;
+          char.rotation.z = Math.sin(t * Math.PI) * 0.42 * dir;
+          d.bodyMat.color.setHex(0xffffff);
+          if (t >= 1) d.action = "idle";
+        }
+      }
+
+      function animate() {
+        requestAnimationFrame(animate);
+        const dt = clock.getDelta();
+        updateCharacter(meChar, dt, 1);
+        updateCharacter(oppChar, dt, -1);
+        renderer.render(scene, camera);
+      }
+
+      return { init, trigger };
+    })();
+
     /* ================= PVP 平衡卡牌庫 ================= */
     const CARD_DB = {
       strike: { id: "strike", name: "暗影斬擊", cost: 1, type: "attack", icon: "🗡️", desc: "造成 6 點傷害。" },
@@ -801,7 +1022,8 @@
       isHost: false,
       roomCode: "",
       godMode: false,
-      gmTier: null, // "normal" 或 "pro"
+      isAnimating: false,
+      gmTier: null,
       isMyTurn: false,
       gameOver: false,
       maxEnergy: 3,
@@ -837,10 +1059,7 @@
       });
 
       peer.on("connection", (incomingConn) => {
-        if (conn) {
-          incomingConn.close();
-          return;
-        }
+        if (conn) { incomingConn.close(); return; }
         conn = incomingConn;
         state.isHost = true;
         setupConnectionHandlers();
@@ -872,11 +1091,7 @@
         document.getElementById("hudRoomCode").textContent = state.roomCode;
         startMatch();
       });
-
-      conn.on("data", (msg) => {
-        handleRemoteMessage(msg);
-      });
-
+      conn.on("data", handleRemoteMessage);
       conn.on("close", () => {
         setBattleLog("⚠️ 對手已斷開連線");
         state.gameOver = true;
@@ -885,12 +1100,28 @@
     }
 
     function sendNet(payload) {
-      if (conn && conn.open) {
-        conn.send(payload);
-      }
+      if (conn && conn.open) conn.send(payload);
     }
 
-    /* ================= 戰鬥與同步邏輯 ================= */
+    /* ================= 3秒技能動畫與戰鬥邏輯 ================= */
+    function playSkillAnimation(card, callback) {
+      if (state.isAnimating) return;
+      state.isAnimating = true;
+      const overlay = document.getElementById("skillAnimOverlay");
+      document.getElementById("skillAnimIcon").textContent = card.icon;
+      document.getElementById("skillAnimName").textContent = card.name;
+      overlay.classList.remove("active");
+      void overlay.offsetWidth;
+      overlay.classList.add("active");
+      SoundFX.buff();
+
+      setTimeout(() => {
+        overlay.classList.remove("active");
+        state.isAnimating = false;
+        if (callback) callback();
+      }, 3000);
+    }
+
     function shuffle(arr) {
       const a = [...arr];
       for (let i = a.length - 1; i > 0; i--) {
@@ -929,25 +1160,25 @@
           state.drawPile = shuffle(state.discardPile);
           state.discardPile = [];
         }
-        if (state.hand.length < 9) {
-          state.hand.push(state.drawPile.pop());
-        }
+        if (state.hand.length < 9) state.hand.push(state.drawPile.pop());
       }
     }
 
     function startMatch() {
+      const customHp = Math.max(1, Math.min(99999, parseInt(document.getElementById("customMaxHpInput")?.value, 10) || 60));
       state.gameOver = false;
-      state.me = { hp: 60, maxHp: 60, block: 0, strength: 0, vulnerable: 0 };
-      state.opp = { hp: 60, maxHp: 60, block: 0, strength: 0, vulnerable: 0, handCount: 5, handIds: [] };
+      state.isAnimating = false;
+      state.me = { hp: customHp, maxHp: customHp, block: 0, strength: 0, vulnerable: 0 };
+      state.opp = { hp: customHp, maxHp: customHp, block: 0, strength: 0, vulnerable: 0, handCount: 5, handIds: [] };
       state.drawPile = shuffle(STARTER_PVP_DECK);
       state.hand = [];
       state.discardPile = [];
       state.selectedCardIndex = null;
 
-      document.getElementById("meAvatar").textContent = state.isHost ? "🧙‍♂️" : "🦹‍♂️";
-      document.getElementById("oppAvatar").textContent = state.isHost ? "🦹‍♂️" : "🧙‍♂️";
       document.getElementById("meName").textContent = state.isHost ? "你（房主·先手）" : "你（挑戰者·後手）";
       document.getElementById("oppName").textContent = state.isHost ? "對手（挑戰者）" : "對手（房主）";
+
+      Arena3D.init();
 
       if (state.isHost) {
         state.isMyTurn = true;
@@ -976,6 +1207,7 @@
       sendNet({
         type: "SYNC_STATE",
         hp: state.me.hp,
+        maxHp: state.me.maxHp,
         block: state.me.block,
         strength: state.me.strength,
         vulnerable: state.me.vulnerable,
@@ -985,7 +1217,7 @@
     }
 
     function playCard(handIndex) {
-      if (!state.isMyTurn || state.gameOver) return;
+      if (!state.isMyTurn || state.gameOver || state.isAnimating) return;
       const cardId = state.hand[handIndex];
       if (!cardId) return;
       const card = CARD_DB[cardId];
@@ -994,6 +1226,12 @@
         return;
       }
 
+      playSkillAnimation(card, () => {
+        executeCardEffect(handIndex, cardId, card);
+      });
+    }
+
+    function executeCardEffect(handIndex, cardId, card) {
       state.energy -= card.cost;
       state.hand.splice(handIndex, 1);
       state.selectedCardIndex = null;
@@ -1001,7 +1239,6 @@
 
       let dmgToOpp = 0;
       let vulnToOpp = 0;
-
       const calcAttack = (base) => {
         let d = base + state.me.strength;
         if (state.opp.vulnerable > 0) d = Math.floor(d * 1.5);
@@ -1024,7 +1261,7 @@
         case "fortress": state.me.block += 13; SoundFX.shield(); break;
         case "nova": dmgToOpp = calcAttack(13); vulnToOpp = 1; break;
         case "bloodPact":
-          state.me.hp = Math.max(1, state.me.hp - 3);
+          if (!state.godMode) state.me.hp = Math.max(1, state.me.hp - 3);
           drawCards(2);
           SoundFX.hurt();
           break;
@@ -1032,6 +1269,15 @@
           dmgToOpp = calcAttack(7);
           state.me.hp = Math.min(state.me.maxHp, state.me.hp + 4);
           break;
+      }
+
+      if (card.type === "attack") {
+        Arena3D.trigger("me", "attack");
+        Arena3D.trigger("opp", "hurt");
+      } else if (card.type === "skill") {
+        Arena3D.trigger("me", "shield");
+      } else {
+        Arena3D.trigger("me", "buff");
       }
 
       if (dmgToOpp > 0) {
@@ -1060,6 +1306,7 @@
         vulnToTarget: vulnToOpp,
         attackerState: {
           hp: state.me.hp,
+          maxHp: state.me.maxHp,
           block: state.me.block,
           strength: state.me.strength,
           vulnerable: state.me.vulnerable,
@@ -1069,19 +1316,14 @@
       });
 
       renderAll();
-
-      if (state.opp.hp <= 0) {
-        finishMatch(true);
-      }
+      if (state.opp.hp <= 0) finishMatch(true);
     }
 
     function endMyTurn() {
-      if (!state.isMyTurn || state.gameOver) return;
+      if (!state.isMyTurn || state.gameOver || state.isAnimating) return;
       state.isMyTurn = false;
       state.selectedCardIndex = null;
-      while (state.hand.length > 0) {
-        state.discardPile.push(state.hand.pop());
-      }
+      while (state.hand.length > 0) state.discardPile.push(state.hand.pop());
       setBattleLog("⏳ 已結束回合，等待對手行動...");
       syncMyStatus();
       renderAll();
@@ -1091,6 +1333,7 @@
     function handleRemoteMessage(msg) {
       if (msg.type === "SYNC_STATE") {
         state.opp.hp = msg.hp;
+        if (msg.maxHp) state.opp.maxHp = msg.maxHp;
         state.opp.block = msg.block;
         state.opp.strength = msg.strength;
         state.opp.vulnerable = msg.vulnerable;
@@ -1101,6 +1344,7 @@
       } else if (msg.type === "CARD_PLAYED") {
         const card = CARD_DB[msg.cardId];
         state.opp.hp = msg.attackerState.hp;
+        if (msg.attackerState.maxHp) state.opp.maxHp = msg.attackerState.maxHp;
         state.opp.block = msg.attackerState.block;
         state.opp.strength = msg.attackerState.strength;
         state.opp.vulnerable = msg.attackerState.vulnerable;
@@ -1108,6 +1352,15 @@
         state.opp.handIds = msg.attackerState.handIds || [];
 
         setBattleLog(`🔥 對手打出了【${card.name}】！`);
+
+        if (card.type === "attack") {
+          Arena3D.trigger("opp", "attack");
+          Arena3D.trigger("me", "hurt");
+        } else if (card.type === "skill") {
+          Arena3D.trigger("opp", "shield");
+        } else {
+          Arena3D.trigger("opp", "buff");
+        }
 
         if (msg.dmgToTarget > 0) {
           if (state.godMode) {
@@ -1130,24 +1383,22 @@
           spawnFloatingText(document.getElementById("oppBox"), card.name, "#fbbf24");
         }
 
-        if (msg.vulnToTarget > 0 && !state.godMode) {
-          state.me.vulnerable += msg.vulnToTarget;
-        }
+        if (msg.vulnToTarget > 0 && !state.godMode) state.me.vulnerable += msg.vulnToTarget;
 
         syncMyStatus();
         renderAll();
-
-        if (state.me.hp <= 0) {
-          finishMatch(false);
-        }
+        if (state.me.hp <= 0) finishMatch(false);
       } else if (msg.type === "GM_DAMAGE") {
         if (state.godMode) {
           SoundFX.shield();
-          spawnFloatingText(document.getElementById("meBox"), "免疫禁術！", "#f3d285");
+          Arena3D.trigger("me", "shield");
+          spawnFloatingText(document.getElementById("meBox"), "無敵免疫禁術！", "#f3d285");
+          syncMyStatus(); // 強制校正對方畫面上的我方真實血量
           return;
         }
         state.me.hp = Math.max(0, state.me.hp - msg.amount);
         SoundFX.hurt();
+        Arena3D.trigger("me", "hurt");
         triggerShake(document.getElementById("meBox"));
         spawnFloatingText(document.getElementById("meBox"), `-${msg.amount} 禁術`, "#9b5de5");
         setBattleLog(`⚡ 對手發動了禁術衝擊！`);
@@ -1164,9 +1415,7 @@
           sendNet({ type: "END_TURN" });
         }
       } else if (msg.type === "END_TURN") {
-        if (!state.gameOver) {
-          beginMyTurn();
-        }
+        if (!state.gameOver) beginMyTurn();
       } else if (msg.type === "REMATCH") {
         closeModal();
         startMatch();
@@ -1192,7 +1441,7 @@
       openModal();
     }
 
-    /* ================= 暗影祭壇控制台（雙密碼分支：YEE123456 / YEEPRO） ================= */
+    /* ================= 暗影祭壇控制台（雙密碼分支 + 血量輸入框） ================= */
     let roomTapCount = 0;
     let roomTapTimer = null;
 
@@ -1207,13 +1456,9 @@
     });
 
     function triggerGmPanel() {
-      if (!state.gmUnlocked) {
-        showGmUnlockModal();
-      } else if (state.gmTier === "pro") {
-        showGmProModal();
-      } else {
-        showGmControlModal();
-      }
+      if (!state.gmUnlocked) showGmUnlockModal();
+      else if (state.gmTier === "pro") showGmProModal();
+      else showGmControlModal();
     }
 
     function showGmUnlockModal() {
@@ -1254,14 +1499,35 @@
       inputEl.addEventListener("keydown", (e) => { if (e.key === "Enter") verify(); });
     }
 
+    function bindHpInputs(modal) {
+      modal.querySelector("#gmSetMyHp").onclick = () => {
+        const val = parseInt(modal.querySelector("#gmHpInput").value, 10);
+        if (isNaN(val) || val < 0) return;
+        state.me.hp = val;
+        if (val > state.me.maxHp) state.me.maxHp = val;
+        SoundFX.buff();
+        syncMyStatus();
+        renderAll();
+      };
+      modal.querySelector("#gmSetOppHp").onclick = () => {
+        const val = parseInt(modal.querySelector("#gmHpInput").value, 10);
+        if (isNaN(val) || val < 0) return;
+        const diff = state.opp.hp - val;
+        state.opp.hp = val;
+        if (val > state.opp.maxHp) state.opp.maxHp = val;
+        SoundFX.attack();
+        if (diff > 0) sendNet({ type: "GM_DAMAGE", amount: diff });
+        else syncMyStatus();
+        renderAll();
+        if (state.opp.hp <= 0) { closeModal(); finishMatch(true); }
+      };
+    }
+
     function showGmControlModal() {
       const cardOptions = Object.values(CARD_DB)
-        .map((c) => `<option value="${c.id}">${c.icon} ${c.name} (${c.cost}費)</option>`)
-        .join("");
-
+        .map((c) => `<option value="${c.id}">${c.icon} ${c.name} (${c.cost}費)</option>`).join("");
       const oppHandNames = state.opp.handIds && state.opp.handIds.length > 0
-        ? state.opp.handIds.map((id) => CARD_DB[id]?.name || id).join("、")
-        : "（暫無資料或手牌為空）";
+        ? state.opp.handIds.map((id) => CARD_DB[id]?.name || id).join("、") : "（暫無資料或手牌為空）";
 
       const modal = document.getElementById("modalBox");
       modal.innerHTML = `
@@ -1273,12 +1539,18 @@
         <div class="gm-grid">
           <button class="gm-btn" id="gmFullMana">⚡ 魔力補滿 (3)</button>
           <button class="gm-btn" id="gmInfMana">♾️ 無限魔力 (99)</button>
-          <button class="gm-btn" id="gmFullHp">💚 回滿生命 (60)</button>
+          <button class="gm-btn" id="gmFullHp">💚 回滿生命</button>
           <button class="gm-btn" id="gmAddBlock">🛡️ +50 護盾</button>
           <button class="gm-btn" id="gmAddStr">💪 +10 力量</button>
           <button class="gm-btn" id="gmDrawFull">🃏 一鍵抽滿手牌</button>
           <button class="gm-btn danger" id="gmHurtOpp">💥 對手扣 20 血</button>
           <button class="gm-btn danger" id="gmSkipOpp">⏭️ 強制輪到我</button>
+        </div>
+
+        <div class="gm-select-row">
+          <input type="number" id="gmHpInput" class="gm-select" placeholder="輸入血量數值..." min="0" max="99999" />
+          <button class="gm-btn" id="gmSetMyHp">💚 設我血量</button>
+          <button class="gm-btn danger" id="gmSetOppHp">💥 設對手血量</button>
         </div>
 
         <div class="gm-select-row">
@@ -1292,40 +1564,20 @@
         </div>
       `;
       openModal();
+      bindHpInputs(modal);
 
       modal.querySelector("#gmFullMana").onclick = () => { state.energy = state.maxEnergy; renderAll(); };
       modal.querySelector("#gmInfMana").onclick = () => { state.energy = 99; renderAll(); };
-      modal.querySelector("#gmFullHp").onclick = () => {
-        state.me.hp = state.me.maxHp;
-        syncMyStatus();
-        renderAll();
-      };
-      modal.querySelector("#gmAddBlock").onclick = () => {
-        state.me.block += 50;
-        SoundFX.shield();
-        syncMyStatus();
-        renderAll();
-      };
-      modal.querySelector("#gmAddStr").onclick = () => {
-        state.me.strength += 10;
-        SoundFX.buff();
-        syncMyStatus();
-        renderAll();
-      };
-      modal.querySelector("#gmDrawFull").onclick = () => {
-        drawCards(9 - state.hand.length);
-        syncMyStatus();
-        renderAll();
-      };
+      modal.querySelector("#gmFullHp").onclick = () => { state.me.hp = state.me.maxHp; syncMyStatus(); renderAll(); };
+      modal.querySelector("#gmAddBlock").onclick = () => { state.me.block += 50; SoundFX.shield(); syncMyStatus(); renderAll(); };
+      modal.querySelector("#gmAddStr").onclick = () => { state.me.strength += 10; SoundFX.buff(); syncMyStatus(); renderAll(); };
+      modal.querySelector("#gmDrawFull").onclick = () => { drawCards(9 - state.hand.length); syncMyStatus(); renderAll(); };
       modal.querySelector("#gmHurtOpp").onclick = () => {
         state.opp.hp = Math.max(0, state.opp.hp - 20);
         SoundFX.attack();
         sendNet({ type: "GM_DAMAGE", amount: 20 });
         renderAll();
-        if (state.opp.hp <= 0) {
-          closeModal();
-          finishMatch(true);
-        }
+        if (state.opp.hp <= 0) { closeModal(); finishMatch(true); }
       };
       modal.querySelector("#gmSkipOpp").onclick = () => {
         if (!state.isMyTurn && !state.gameOver) {
@@ -1336,23 +1588,15 @@
       };
       modal.querySelector("#gmSpawnCard").onclick = () => {
         const cid = modal.querySelector("#gmCardSelect").value;
-        if (state.hand.length < 9) {
-          state.hand.push(cid);
-          SoundFX.cardSelect();
-          syncMyStatus();
-          renderAll();
-        }
+        if (state.hand.length < 9) { state.hand.push(cid); SoundFX.cardSelect(); syncMyStatus(); renderAll(); }
       };
     }
 
     function showGmProModal() {
       const cardOptions = Object.values(CARD_DB)
-        .map((c) => `<option value="${c.id}">${c.icon} ${c.name} (${c.cost}費)</option>`)
-        .join("");
-
+        .map((c) => `<option value="${c.id}">${c.icon} ${c.name} (${c.cost}費)</option>`).join("");
       const oppHandNames = state.opp.handIds && state.opp.handIds.length > 0
-        ? state.opp.handIds.map((id) => CARD_DB[id]?.name || id).join("、")
-        : "（暫無資料或手牌為空）";
+        ? state.opp.handIds.map((id) => CARD_DB[id]?.name || id).join("、") : "（暫無資料或手牌為空）";
 
       const modal = document.getElementById("modalBox");
       modal.innerHTML = `
@@ -1363,7 +1607,7 @@
 
         <div class="gm-grid">
           <button class="gm-btn" id="proGodMode" style="border-color:#f59e0b;color:#fde047;">
-            ${state.godMode ? "🛡️ 無敵模式：開啟中" : "🛡️ 開啟無敵鎖血"}
+            ${state.godMode ? "🛡️ 無敵鎖血：開啟中" : "🛡️ 開啟無敵鎖血"}
           </button>
           <button class="gm-btn danger" id="proOneShot">☠️ 一擊必殺對手</button>
           <button class="gm-btn" id="proMaxStats">🔥 力量+99 & 護盾+999</button>
@@ -1371,8 +1615,13 @@
           <button class="gm-btn" id="proFullHp">💚 生命上限暴增 (999)</button>
           <button class="gm-btn" id="proDrawNova">☄️ 塞滿煉獄新星</button>
           <button class="gm-btn" id="proClearHand">🧹 清除所有手牌</button>
-          <button class="gm-btn danger" id="proHurtOpp">💥 對手扣 40 血</button>
-          <button class="gm-btn danger" id="proSkipOpp" style="grid-column: span 2;">⏭️ 強制搶奪回合</button>
+          <button class="gm-btn danger" id="proSkipOpp">⏭️ 強制搶奪回合</button>
+        </div>
+
+        <div class="gm-select-row">
+          <input type="number" id="gmHpInput" class="gm-select" placeholder="輸入血量數值..." min="0" max="99999" />
+          <button class="gm-btn" id="gmSetMyHp">💚 設我血量</button>
+          <button class="gm-btn danger" id="gmSetOppHp">💥 設對手血量</button>
         </div>
 
         <div class="gm-select-row">
@@ -1386,14 +1635,11 @@
         </div>
       `;
       openModal();
+      bindHpInputs(modal);
 
-      modal.querySelector("#proGodMode").onclick = () => {
-        state.godMode = !state.godMode;
-        SoundFX.shield();
-        showGmProModal();
-      };
+      modal.querySelector("#proGodMode").onclick = () => { state.godMode = !state.godMode; SoundFX.shield(); showGmProModal(); renderAll(); };
       modal.querySelector("#proOneShot").onclick = () => {
-        const killDmg = state.opp.hp + 999;
+        const killDmg = state.opp.hp + 9999;
         state.opp.hp = 0;
         SoundFX.attack();
         sendNet({ type: "GM_DAMAGE", amount: killDmg });
@@ -1401,47 +1647,11 @@
         closeModal();
         finishMatch(true);
       };
-      modal.querySelector("#proMaxStats").onclick = () => {
-        state.me.strength += 99;
-        state.me.block += 999;
-        SoundFX.buff();
-        syncMyStatus();
-        renderAll();
-      };
-      modal.querySelector("#proInfMana").onclick = () => {
-        state.energy = 999;
-        renderAll();
-      };
-      modal.querySelector("#proFullHp").onclick = () => {
-        state.me.maxHp = 999;
-        state.me.hp = 999;
-        syncMyStatus();
-        renderAll();
-      };
-      modal.querySelector("#proDrawNova").onclick = () => {
-        while (state.hand.length < 9) state.hand.push("nova");
-        SoundFX.cardSelect();
-        syncMyStatus();
-        renderAll();
-      };
-      modal.querySelector("#proClearHand").onclick = () => {
-        state.hand = [];
-        state.selectedCardIndex = null;
-        SoundFX.cardSelect();
-        syncMyStatus();
-        renderAll();
-        showGmProModal();
-      };
-      modal.querySelector("#proHurtOpp").onclick = () => {
-        state.opp.hp = Math.max(0, state.opp.hp - 40);
-        SoundFX.attack();
-        sendNet({ type: "GM_DAMAGE", amount: 40 });
-        renderAll();
-        if (state.opp.hp <= 0) {
-          closeModal();
-          finishMatch(true);
-        }
-      };
+      modal.querySelector("#proMaxStats").onclick = () => { state.me.strength += 99; state.me.block += 999; SoundFX.buff(); syncMyStatus(); renderAll(); };
+      modal.querySelector("#proInfMana").onclick = () => { state.energy = 999; renderAll(); };
+      modal.querySelector("#proFullHp").onclick = () => { state.me.maxHp = 999; state.me.hp = 999; syncMyStatus(); renderAll(); };
+      modal.querySelector("#proDrawNova").onclick = () => { while (state.hand.length < 9) state.hand.push("nova"); SoundFX.cardSelect(); syncMyStatus(); renderAll(); };
+      modal.querySelector("#proClearHand").onclick = () => { state.hand = []; state.selectedCardIndex = null; SoundFX.cardSelect(); syncMyStatus(); renderAll(); showGmProModal(); };
       modal.querySelector("#proSkipOpp").onclick = () => {
         if (!state.isMyTurn && !state.gameOver) {
           sendNet({ type: "FORCE_SKIP_TO_OPP" });
@@ -1451,19 +1661,14 @@
       };
       modal.querySelector("#proSpawnCard").onclick = () => {
         const cid = modal.querySelector("#proCardSelect").value;
-        if (state.hand.length < 9) {
-          state.hand.push(cid);
-          SoundFX.cardSelect();
-          syncMyStatus();
-          renderAll();
-        }
+        if (state.hand.length < 9) { state.hand.push(cid); SoundFX.cardSelect(); syncMyStatus(); renderAll(); }
       };
     }
 
     /* ================= 畫面渲染與雙平台觸控拖曳 ================= */
     function createCardElement(card, handIndex, isPreview = false) {
       const el = document.createElement("div");
-      const canPlay = !isPreview && state.isMyTurn && !state.gameOver && state.energy >= card.cost;
+      const canPlay = !isPreview && state.isMyTurn && !state.gameOver && !state.isAnimating && state.energy >= card.cost;
       el.className = `card type-${card.type} ${isPreview ? "" : (canPlay ? "playable" : "unplayable")} ${state.selectedCardIndex === handIndex ? "selected" : ""}`;
       const typeLabel = card.type === "attack" ? "攻擊" : (card.type === "skill" ? "技能" : "能力");
 
@@ -1491,7 +1696,7 @@
       document.getElementById("oppBox").classList.toggle("active-turn", !state.isMyTurn);
 
       document.getElementById("oppHandBadge").textContent = `🃏 手牌 ${state.opp.handCount} 張`;
-      document.getElementById("oppHpBar").style.width = `${(state.opp.hp / state.opp.maxHp) * 100}%`;
+      document.getElementById("oppHpBar").style.width = `${Math.min(100, (state.opp.hp / state.opp.maxHp) * 100)}%`;
       document.getElementById("oppHpText").textContent = `${state.opp.hp} / ${state.opp.maxHp}`;
       const oppStat = document.getElementById("oppStatuses");
       oppStat.innerHTML = "";
@@ -1499,10 +1704,11 @@
       if (state.opp.strength > 0) oppStat.innerHTML += `<span class="badge badge-str">💪 +${state.opp.strength}</span>`;
       if (state.opp.vulnerable > 0) oppStat.innerHTML += `<span class="badge badge-vuln">💔 易傷 ${state.opp.vulnerable}</span>`;
 
-      document.getElementById("meHpBar").style.width = `${(state.me.hp / state.me.maxHp) * 100}%`;
+      document.getElementById("meHpBar").style.width = `${Math.min(100, (state.me.hp / state.me.maxHp) * 100)}%`;
       document.getElementById("meHpText").textContent = `${state.me.hp} / ${state.me.maxHp}`;
       const meStat = document.getElementById("meStatuses");
       meStat.innerHTML = "";
+      if (state.godMode) meStat.innerHTML += `<span class="badge badge-god">👑 無敵</span>`;
       if (state.me.block > 0) meStat.innerHTML += `<span class="badge badge-block">🛡️ ${state.me.block}</span>`;
       if (state.me.strength > 0) meStat.innerHTML += `<span class="badge badge-str">💪 +${state.me.strength}</span>`;
       if (state.me.vulnerable > 0) meStat.innerHTML += `<span class="badge badge-vuln">💔 易傷 ${state.me.vulnerable}</span>`;
@@ -1510,13 +1716,11 @@
       document.getElementById("energyText").textContent = `${state.energy}/${state.maxEnergy}`;
       document.getElementById("drawCount").textContent = state.drawPile.length;
       document.getElementById("discardCount").textContent = state.discardPile.length;
-      document.getElementById("endTurnBtn").disabled = !state.isMyTurn || state.gameOver;
+      document.getElementById("endTurnBtn").disabled = !state.isMyTurn || state.gameOver || state.isAnimating;
 
       const handArea = document.getElementById("handArea");
       handArea.innerHTML = "";
-      state.hand.forEach((cid, idx) => {
-        handArea.appendChild(createCardElement(CARD_DB[cid], idx));
-      });
+      state.hand.forEach((cid, idx) => handArea.appendChild(createCardElement(CARD_DB[cid], idx)));
     }
 
     const aimCanvas = document.getElementById("aimCanvas");
@@ -1544,7 +1748,7 @@
 
     function attachPointerDragAndTap(cardEl, handIndex, card) {
       cardEl.addEventListener("pointerdown", (e) => {
-        if (!state.isMyTurn || state.gameOver) return;
+        if (!state.isMyTurn || state.gameOver || state.isAnimating) return;
         const rect = cardEl.getBoundingClientRect();
         dragState = {
           handIndex,
@@ -1560,15 +1764,11 @@
 
       cardEl.addEventListener("pointermove", (e) => {
         if (!dragState || dragState.handIndex !== handIndex) return;
-        if (dragState.startY - e.clientY > 14 || Math.abs(e.clientX - dragState.startX) > 14) {
-          dragState.moved = true;
-        }
+        if (dragState.startY - e.clientY > 14 || Math.abs(e.clientX - dragState.startX) > 14) dragState.moved = true;
         if (dragState.moved && state.energy >= card.cost) {
           const isReady = e.clientY < window.innerHeight * 0.62;
           document.getElementById("castZoneHint").classList.add("visible");
-          if (card.type === "attack") {
-            document.getElementById("oppBox").classList.toggle("target-highlight", isReady);
-          }
+          if (card.type === "attack") document.getElementById("oppBox").classList.toggle("target-highlight", isReady);
           drawAimCurve(dragState.originX, dragState.originY, e.clientX, e.clientY, isReady);
         }
       });
@@ -1588,13 +1788,8 @@
         if (e.pointerType !== "touch") {
           playCard(handIndex);
         } else {
-          if (state.selectedCardIndex === handIndex) {
-            playCard(handIndex);
-          } else {
-            SoundFX.cardSelect();
-            state.selectedCardIndex = handIndex;
-            renderAll();
-          }
+          if (state.selectedCardIndex === handIndex) playCard(handIndex);
+          else { SoundFX.cardSelect(); state.selectedCardIndex = handIndex; renderAll(); }
         }
       });
     }
@@ -1633,7 +1828,6 @@
       modal.innerHTML = `
         <h3 style="color:var(--gold-light);margin-top:0;">📖 PVP 對戰說明</h3>
         <p style="text-align:left;font-size:0.88rem;line-height:1.6;color:#cbd5e1;">
-          • 雙方各擁有 <strong>60 點生命</strong>與相同的 16 張平衡牌組。<br>
           • <strong>電腦操作</strong>：點擊或拖曳出牌，<code>1~9</code> 出牌，<code>Space</code> 結束回合。<br>
           • <strong>手機操作</strong>：點一下選取放大、再點一次施放，或按住卡牌往上滑動直接施放。
         </p>
