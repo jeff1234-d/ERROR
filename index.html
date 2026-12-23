@@ -4,243 +4,373 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>深淵塔樓：暗影契約</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Noto+Serif+TC:wght@600;900&display=swap" rel="stylesheet" />
   <style>
     :root {
-      --bg: #0c0914;
-      --panel: #171226;
-      --panel-2: #221b36;
-      --border: #4e3c78;
-      --accent: #9333ea;
-      --gold: #facc15;
-      --text: #f3f4f6;
-      --muted: #a1a1aa;
-      --danger: #ef4444;
-      --ok: #22c55e;
+      --bg-deep: #06040b;
+      --bg-panel: rgba(18, 13, 29, 0.8);
+      --bg-card: rgba(29, 21, 46, 0.92);
+      --gold: #f4c95d;
+      --gold-dim: #9e7b2b;
+      --gold-glow: rgba(244, 201, 93, 0.42);
+      --purple: #8b5cf6;
+      --purple-glow: rgba(139, 92, 246, 0.5);
+      --text: #f3efe6;
+      --muted: #a69bb8;
+      --border: rgba(244, 201, 93, 0.28);
       --rare: #38bdf8;
       --epic: #c084fc;
       --leg: #fb923c;
+      --luck: #2dd4bf;
     }
+
     * { box-sizing: border-box; }
     body {
       margin: 0;
-      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
-      background: radial-gradient(circle at top, #28194a, var(--bg) 65%);
+      font-family: "Noto Serif TC", system-ui, -apple-system, sans-serif;
+      background: var(--bg-deep);
       color: var(--text);
       min-height: 100vh;
+      overflow-x: hidden;
     }
-    .screen { display: none; min-height: 100vh; }
+
+    /* 背景與全螢幕 FX 畫布 */
+    #bg-canvas, #fx-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+    #bg-canvas { z-index: 0; }
+    #fx-canvas { z-index: 50; }
+
+    .vignette {
+      position: fixed;
+      inset: 0;
+      background: radial-gradient(circle at center, transparent 35%, rgba(4, 2, 8, 0.88) 100%);
+      z-index: 1;
+      pointer-events: none;
+    }
+
+    /* 螢幕震動特效 */
+    @keyframes shake {
+      0%, 100% { transform: translate(0, 0); }
+      20% { transform: translate(-7px, 4px); }
+      40% { transform: translate(7px, -5px); }
+      60% { transform: translate(-5px, -3px); }
+      80% { transform: translate(5px, 4px); }
+    }
+    .screen-shake { animation: shake 0.32s cubic-bezier(.36,.07,.19,.97); }
+
+    /* 流光掃描 */
+    @keyframes shimmer {
+      0% { left: -120%; }
+      40%, 100% { left: 140%; }
+    }
+
+    /* 浮動傷害跳字 */
+    @keyframes floatUp {
+      0% { opacity: 0; transform: translate(-50%, 10px) scale(0.7); }
+      18% { opacity: 1; transform: translate(-50%, -18px) scale(1.25); }
+      100% { opacity: 0; transform: translate(-50%, -72px) scale(0.95); }
+    }
+    .float-dmg {
+      position: fixed;
+      z-index: 80;
+      font-family: "Cinzel", serif;
+      font-weight: 900;
+      font-size: 28px;
+      pointer-events: none;
+      text-shadow: 0 3px 12px rgba(0, 0, 0, 0.9);
+      animation: floatUp 0.95s ease-out forwards;
+    }
+
+    /* 抽獎開箱光柱遮罩 */
+    #gacha-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 90;
+      background: rgba(5, 3, 10, 0.88);
+      backdrop-filter: blur(8px);
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      padding: 20px;
+    }
+    #gacha-overlay.active { display: flex; }
+    .light-pillar {
+      position: absolute;
+      bottom: 0;
+      width: 140px;
+      height: 100vh;
+      filter: blur(18px);
+      opacity: 0.7;
+      animation: pillarPulse 0.9s ease-out;
+      pointer-events: none;
+    }
+    @keyframes pillarPulse {
+      0% { transform: scaleX(0.2); opacity: 0; }
+      50% { transform: scaleX(1.6); opacity: 0.95; }
+      100% { transform: scaleX(1); opacity: 0.55; }
+    }
+    @keyframes popCard {
+      0% { opacity: 0; transform: scale(0.4) rotateY(90deg); }
+      100% { opacity: 1; transform: scale(1) rotateY(0deg); }
+    }
+    .gacha-reveal-grid {
+      position: relative;
+      z-index: 2;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+      gap: 12px;
+      max-width: 820px;
+      width: 100%;
+      margin-bottom: 22px;
+    }
+    .reveal-card {
+      animation: popCard 0.45s cubic-bezier(.2,.8,.2,1) backwards;
+    }
+
+    .screen { position: relative; z-index: 2; display: none; min-height: 100vh; }
     .screen.active { display: block; }
 
-    /* 登入畫面 */
+    /* 1. 登入畫面 */
     #login-screen.active {
       display: flex;
       align-items: center;
       justify-content: center;
       padding: 20px;
     }
-    .login-card {
+    .login-shell {
       width: 100%;
-      max-width: 420px;
-      background: rgba(23, 18, 38, 0.96);
-      border: 1px solid var(--gold);
-      border-radius: 16px;
-      padding: 34px 28px;
+      max-width: 440px;
+      padding: 42px 34px;
       text-align: center;
-      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.75);
+      background: linear-gradient(180deg, rgba(24, 17, 38, 0.9), rgba(10, 7, 16, 0.95));
+      border: 1px solid var(--gold-dim);
+      border-radius: 16px;
+      box-shadow: 0 0 0 1px rgba(244, 201, 93, 0.16) inset, 0 24px 60px rgba(0, 0, 0, 0.85), 0 0 46px var(--purple-glow);
+      backdrop-filter: blur(12px);
     }
-    .login-title { font-size: 28px; font-weight: 900; color: var(--gold); letter-spacing: 2px; margin-bottom: 6px; }
-    .login-sub { font-size: 13px; color: var(--muted); margin-bottom: 24px; }
+    .login-crest { font-size: 44px; margin-bottom: 6px; filter: drop-shadow(0 0 16px var(--gold-glow)); }
+    .login-title {
+      font-size: 34px; font-weight: 900; letter-spacing: 5px; margin: 0;
+      background: linear-gradient(180deg, #fff5cc, #f4c95d 55%, #b58322);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .login-en { font-family: "Cinzel", serif; font-size: 11px; letter-spacing: 4px; color: var(--muted); margin: 6px 0 28px; }
+
+    .input-royal {
+      width: 100%; padding: 13px 16px;
+      background: rgba(8, 5, 14, 0.85);
+      border: 1px solid rgba(244, 201, 93, 0.35);
+      border-radius: 10px; color: var(--text); font-size: 15px; outline: none;
+    }
+    .input-royal:focus { border-color: var(--gold); box-shadow: 0 0 16px var(--gold-glow); }
+
+    /* 流光金屬按鈕 */
+    .btn-gold-main, .btn-play-hero {
+      position: relative;
+      overflow: hidden;
+    }
+    .btn-gold-main::after, .btn-play-hero::after {
+      content: "";
+      position: absolute;
+      top: 0; left: -120%;
+      width: 55%; height: 100%;
+      background: linear-gradient(120deg, transparent, rgba(255, 255, 255, 0.42), transparent);
+      transform: skewX(-22deg);
+      animation: shimmer 3.8s infinite;
+    }
+    .btn-gold-main {
+      padding: 12px 20px; border-radius: 10px; border: 1px solid #ffe599;
+      background: linear-gradient(180deg, #f8d474 0%, #c99224 55%, #8f6011 100%);
+      color: #190f02; font-weight: 900; letter-spacing: 2px; cursor: pointer;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.6), 0 0 18px var(--gold-glow);
+      transition: transform 0.12s, filter 0.2s;
+    }
+    .btn-gold-main:hover { filter: brightness(1.1); transform: translateY(-1px); }
+
+    .btn-royal {
+      padding: 9px 15px; border-radius: 8px;
+      border: 1px solid rgba(167, 139, 250, 0.45);
+      background: linear-gradient(180deg, #3b2667, #22163d);
+      color: var(--text); font-weight: 700; cursor: pointer;
+    }
+    .btn-royal:hover { border-color: var(--gold); box-shadow: 0 0 12px var(--purple-glow); }
+
+    .btn-ghost {
+      padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border);
+      background: rgba(15, 11, 24, 0.65); color: var(--text); cursor: pointer; font-size: 12px;
+    }
+    .btn-ghost:hover { border-color: var(--gold); color: var(--gold); }
+
+    .btn-danger {
+      padding: 8px 14px; border-radius: 8px;
+      border: 1px solid rgba(239, 68, 68, 0.5);
+      background: linear-gradient(180deg, #7f1d1d, #450a0a);
+      color: #fecaca; font-weight: 700; cursor: pointer;
+    }
 
     /* 頂部列 */
     header {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      align-items: center;
-      gap: 10px;
-      padding: 12px 20px;
-      background: rgba(12, 9, 20, 0.94);
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;
+      padding: 12px 24px;
+      background: linear-gradient(180deg, rgba(10, 7, 16, 0.94), rgba(10, 7, 16, 0.65));
       border-bottom: 1px solid var(--border);
+      backdrop-filter: blur(10px);
     }
-    .brand { font-size: 19px; font-weight: 800; color: var(--gold); letter-spacing: 1px; }
+    .brand { font-size: 20px; font-weight: 900; letter-spacing: 2px; color: var(--gold); text-shadow: 0 0 12px var(--gold-glow); }
     .stats-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 13px; }
-    .badge {
-      padding: 4px 10px;
-      border-radius: 99px;
-      background: var(--panel-2);
-      border: 1px solid var(--border);
-    }
-    .badge-gold { color: var(--gold); border-color: #a16207; }
+    .pill { padding: 5px 12px; border-radius: 99px; background: rgba(24, 17, 38, 0.85); border: 1px solid var(--border); }
+    .pill-gold { color: var(--gold); border-color: var(--gold-dim); }
 
-    /* 導覽分頁 */
+    /* 分頁 */
     .nav-tabs {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      max-width: 1180px;
-      margin: 14px auto 0;
-      padding: 0 18px;
+      max-width: 1220px; margin: 16px auto 0; padding: 0 20px;
+      display: flex; flex-wrap: wrap; gap: 8px;
     }
     .tab-btn {
-      background: var(--panel);
-      border: 1px solid var(--border);
-      color: var(--text);
-      padding: 8px 14px;
-      border-radius: 8px;
-      cursor: pointer;
-      font-weight: 600;
+      padding: 9px 18px; border-radius: 8px 8px 0 0;
+      border: 1px solid var(--border); border-bottom: none;
+      background: rgba(18, 13, 29, 0.7); color: var(--muted);
+      font-weight: 700; cursor: pointer; transition: all 0.2s;
     }
-    .tab-btn.active { background: var(--accent); border-color: var(--gold); }
+    .tab-btn.active {
+      background: linear-gradient(180deg, rgba(139, 92, 246, 0.35), rgba(18, 13, 29, 0.94));
+      border-color: var(--gold); color: var(--gold);
+    }
 
-    /* 版面 */
     .container {
-      max-width: 1180px;
-      margin: 0 auto;
-      padding: 16px 18px 30px;
-      display: grid;
-      grid-template-columns: 1.45fr 1fr;
-      gap: 16px;
+      max-width: 1220px; margin: 0 auto; padding: 0 20px 32px;
+      display: grid; grid-template-columns: 1.5fr 1fr; gap: 18px;
     }
-    @media (max-width: 880px) { .container { grid-template-columns: 1fr; } }
+    @media (max-width: 900px) { .container { grid-template-columns: 1fr; } }
+
+    .panel {
+      background: var(--bg-panel); border: 1px solid var(--border);
+      border-radius: 14px; padding: 20px;
+      backdrop-filter: blur(12px);
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.55);
+    }
     .tab-panel { display: none; }
     .tab-panel.active { display: block; }
-    .card-box {
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 16px;
-    }
-    h2, h3 { margin: 0 0 10px; color: var(--gold); }
-    h2 { font-size: 17px; }
-    h3 { font-size: 14px; }
-    .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-    input, select, button { font: inherit; border-radius: 8px; }
-    input, select {
-      padding: 9px 11px;
-      background: #100c1a;
-      color: var(--text);
-      border: 1px solid var(--border);
-    }
-    button {
-      padding: 9px 14px;
-      background: var(--accent);
-      color: #fff;
-      font-weight: 700;
-      border: none;
-      cursor: pointer;
-    }
-    button:hover { filter: brightness(1.12); }
-    .btn-gold { background: linear-gradient(135deg, #ca8a04, #eab308); color: #1c1200; }
-    .btn-outline { background: transparent; border: 1px solid var(--border); color: var(--text); }
-    .btn-danger { background: #991b1b; }
-    .btn-start-big {
-      width: 100%;
-      padding: 15px;
-      font-size: 18px;
-      letter-spacing: 2px;
-      border-radius: 10px;
-      background: linear-gradient(135deg, #7e22ce, #c026d3);
-      border: 2px solid var(--gold);
-      margin-top: 12px;
-    }
-    .chat-box, .log-box {
-      height: 220px;
-      overflow-y: auto;
-      background: #0d0a14;
-      border: 1px solid #2e2447;
-      border-radius: 8px;
-      padding: 10px;
-      font-size: 13px;
-      margin-bottom: 8px;
-    }
-    .msg-private { color: var(--gold); }
+    h2 { margin: 0 0 14px; font-size: 18px; color: var(--gold); letter-spacing: 1px; border-bottom: 1px solid rgba(244, 201, 93, 0.2); padding-bottom: 8px; }
+    h3 { margin: 0 0 8px; font-size: 14px; color: var(--gold); }
+    .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
     .muted { color: var(--muted); font-size: 12px; }
-    .code-row {
-      display: flex;
-      justify-content: space-between;
-      font-size: 12px;
-      padding: 4px 0;
-      border-bottom: 1px dashed #32274d;
+    select, input[type="number"], input[type="text"] {
+      padding: 9px 12px; background: rgba(8, 5, 14, 0.85);
+      border: 1px solid var(--border); border-radius: 8px; color: var(--text); font: inherit;
     }
 
-    /* 卡牌網格 */
-    .card-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-      gap: 10px;
-      max-height: 460px;
-      overflow-y: auto;
-      margin-top: 10px;
+    /* 英雄大廳 */
+    .hero-banner {
+      display: grid; grid-template-columns: 1.2fr 1fr; gap: 16px; align-items: center;
+      padding: 22px; border-radius: 12px;
+      background: radial-gradient(circle at 80% 30%, rgba(139, 92, 246, 0.3), rgba(10, 7, 16, 0.9) 70%);
+      border: 1px solid rgba(244, 201, 93, 0.35); margin-bottom: 16px;
     }
-    .mini-card {
-      background: #1f1833;
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 10px;
-      font-size: 12px;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      gap: 6px;
+    @media (max-width: 600px) { .hero-banner { grid-template-columns: 1fr; } }
+
+    .btn-play-hero {
+      width: 100%; padding: 17px 20px; font-size: 21px; letter-spacing: 4px;
+      border-radius: 10px; border: 1px solid #ffe599;
+      background: linear-gradient(180deg, #9333ea, #581c87);
+      color: #fff8db; font-weight: 900; cursor: pointer;
+      box-shadow: 0 0 0 2px rgba(244, 201, 93, 0.3) inset, 0 10px 28px rgba(147, 51, 234, 0.55);
+      transition: transform 0.15s, box-shadow 0.2s;
+    }
+    .btn-play-hero:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 0 0 2px rgba(244, 201, 93, 0.7) inset, 0 14px 36px rgba(168, 85, 247, 0.8);
+    }
+
+    .lobby-cards-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+    @media (max-width: 600px) { .lobby-cards-row { grid-template-columns: 1fr; } }
+    .stat-tile {
+      background: rgba(12, 8, 22, 0.75); border: 1px solid rgba(244, 201, 93, 0.2);
+      border-radius: 10px; padding: 12px; text-align: center;
+    }
+    .stat-tile .val { font-size: 19px; font-weight: 900; color: var(--gold); margin-top: 4px; }
+
+    .chat-box, .log-box {
+      height: 310px; overflow-y: auto;
+      background: rgba(7, 5, 12, 0.82); border: 1px solid rgba(244, 201, 93, 0.2);
+      border-radius: 10px; padding: 12px; font-size: 13px; margin-bottom: 10px; line-height: 1.5;
+    }
+    .msg-private {
+      color: var(--gold); background: rgba(244, 201, 93, 0.08);
+      padding: 3px 8px; border-radius: 6px; margin-bottom: 5px; border-left: 2px solid var(--gold);
+    }
+
+    /* 3D 卡片傾斜與稀有度 */
+    .card-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+      gap: 10px; max-height: 440px; overflow-y: auto; margin-top: 12px; perspective: 700px;
+    }
+    .mini-card, .play-card {
+      background: var(--bg-card); border: 1px solid #4b3b70; border-radius: 11px;
+      padding: 11px; font-size: 12px; display: flex; flex-direction: column;
+      justify-content: space-between; gap: 6px;
+      transform-style: preserve-3d;
+      transition: transform 0.12s ease-out, border-color 0.15s, box-shadow 0.15s;
     }
     .r-common { border-color: #6b7280; }
-    .r-rare { border-color: var(--rare); }
-    .r-epic { border-color: var(--epic); }
-    .r-legendary { border-color: var(--leg); background: #271a14; }
-    .r-dev { border-color: var(--gold); background: #2c200d; }
-    .r-luck { border-color: #2dd4bf; background: #102a2a; }
+    .r-rare { border-color: var(--rare); box-shadow: 0 0 10px rgba(56, 189, 248, 0.2); }
+    .r-epic { border-color: var(--epic); box-shadow: 0 0 14px rgba(192, 132, 252, 0.28); }
+    .r-legendary { border-color: var(--leg); background: linear-gradient(160deg, #2e1a10, #160f20); box-shadow: 0 0 16px rgba(251, 146, 60, 0.36); }
+    .r-dev { border-color: var(--gold); background: linear-gradient(160deg, #3b260b, #1a1122); box-shadow: 0 0 16px rgba(244, 201, 93, 0.35); }
+    .r-luck { border-color: var(--luck); background: linear-gradient(160deg, #0d2b2b, #151226); box-shadow: 0 0 14px rgba(45, 212, 191, 0.3); }
 
-    /* 表格 */
     table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 10px; }
-    th, td { text-align: left; padding: 7px 6px; border-bottom: 1px solid #2e2447; }
+    th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
     th { color: var(--gold); }
+    .code-row { display: flex; justify-content: space-between; font-size: 12px; padding: 4px 0; border-bottom: 1px dashed rgba(244, 201, 93, 0.2); }
 
-    /* 對戰區 */
-    .battle-arena {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 12px;
-      margin: 12px 0;
-    }
+    /* 對戰畫面 */
+    .battle-arena { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 12px 0; }
     .fighter {
-      background: var(--panel-2);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 14px;
+      background: linear-gradient(180deg, rgba(34, 25, 54, 0.9), rgba(14, 10, 24, 0.94));
+      border: 1px solid var(--border); border-radius: 12px; padding: 16px; position: relative;
     }
-    .hp-bar { height: 12px; background: #0d0a14; border-radius: 99px; overflow: hidden; margin-top: 8px; }
-    .hp-fill { height: 100%; background: linear-gradient(90deg, #dc2626, #f97316); transition: width 0.2s; }
-    .hand {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
-      gap: 10px;
-      margin-top: 12px;
-    }
-    .play-card {
-      background: #1f1833;
-      border: 1px solid #6d4aff;
-      border-radius: 10px;
-      padding: 11px;
-      cursor: pointer;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      min-height: 110px;
-    }
-    .play-card:hover { border-color: var(--gold); transform: translateY(-2px); }
-    .play-card.dev-card { border-color: var(--gold); background: #2c1a12; }
+    .hp-bar { height: 14px; background: #09060e; border-radius: 99px; overflow: hidden; margin-top: 8px; border: 1px solid rgba(255,255,255,0.12); }
+    .hp-fill { height: 100%; background: linear-gradient(90deg, #b91c1c, #f97316); transition: width 0.25s ease; }
+    .mana-orb { display: inline-block; padding: 2px 10px; border-radius: 99px; background: rgba(56, 189, 248, 0.2); border: 1px solid #38bdf8; color: #bae6fd; font-weight: 700; }
+    .hand { display: grid; grid-template-columns: repeat(auto-fill, minmax(145px, 1fr)); gap: 10px; margin-top: 14px; perspective: 800px; }
+    .play-card { min-height: 118px; cursor: pointer; }
+    .play-card:hover { border-color: var(--gold); box-shadow: 0 10px 26px rgba(244, 201, 93, 0.28); }
   </style>
 </head>
 <body>
 
+  <!-- 背景粒子與 3D 視差塔樓 -->
+  <canvas id="bg-canvas"></canvas>
+  <div class="vignette"></div>
+  <!-- 戰鬥斬擊 / 法術爆炸全螢幕 FX 層 -->
+  <canvas id="fx-canvas"></canvas>
+
+  <!-- 抽獎光柱開箱遮罩 -->
+  <div id="gacha-overlay">
+    <div id="gacha-pillar" class="light-pillar"></div>
+    <h2 id="gacha-overlay-title" style="position:relative; z-index:2; border:none; font-size:24px; letter-spacing:3px;">暗影寶箱開啟</h2>
+    <div id="gacha-reveal-grid" class="gacha-reveal-grid"></div>
+    <button class="btn-gold-main" style="position:relative; z-index:2;" onclick="closeGachaOverlay()">收入牌庫</button>
+  </div>
+
   <!-- ================= 1. 登入畫面 ================= -->
   <section id="login-screen" class="screen active">
-    <div class="login-card">
-      <div class="login-title">⚔ 深淵塔樓</div>
-      <div class="login-sub">暗影契約 · 完整 94 卡競技 RPG</div>
-      <input id="login-name-input" type="text" placeholder="請輸入你的帳號名稱" style="width:100%; margin-bottom:12px;" maxlength="16" />
-      <button class="btn-gold" style="width:100%; padding:12px; font-size:16px;" onclick="handleLogin()">登入進入大廳</button>
-      <p class="muted" style="margin-top:14px;">首次登入自動發放：20 張新手初始牌組 ＋ 100 金幣</p>
+    <div class="login-shell">
+      <div class="login-crest">⚔</div>
+      <h1 class="login-title">深淵塔樓</h1>
+      <div class="login-en">Abyss Tower · Shadow Pact</div>
+      <input id="login-name-input" class="input-royal" type="text" placeholder="請輸入契約者帳號名稱" maxlength="16" style="margin-bottom:14px;" />
+      <button class="btn-gold-main" style="width:100%; font-size:16px;" onclick="handleLogin()">踏入暗影大廳</button>
+      <p class="muted" style="margin-top:16px;">首次登入自動締約：20 張新手初始牌組 ＋ 100 金幣</p>
     </div>
   </section>
 
@@ -249,47 +379,56 @@
     <header>
       <div class="brand">⚔ 深淵塔樓：暗影契約</div>
       <div class="stats-bar">
-        <span class="badge" id="ui-name">玩家</span>
-        <span class="badge" id="ui-role">一般玩家</span>
-        <span class="badge badge-gold">💰 <span id="ui-gold">100</span> 金幣</span>
-        <span class="badge">段位 <span id="ui-rank">1 / 30</span></span>
-        <span class="badge">牌庫 <span id="ui-deck-count">20</span> 張</span>
-        <button class="btn-outline" style="padding:5px 10px; font-size:12px;" onclick="handleLogout()">登出</button>
+        <span class="pill" id="ui-name">契約者</span>
+        <span class="pill" id="ui-role">一般玩家</span>
+        <span class="pill pill-gold">💰 <span id="ui-gold">100</span> 金幣</span>
+        <span class="pill">段位 <span id="ui-rank">1 / 30</span></span>
+        <span class="pill">牌庫 <span id="ui-deck-count">20</span> 張</span>
+        <button class="btn-ghost" id="sound-toggle-btn" onclick="toggleSound()">🔊 音效：開</button>
+        <button class="btn-ghost" onclick="handleLogout()">登出</button>
       </div>
     </header>
 
     <div class="nav-tabs">
       <button class="tab-btn active" onclick="switchTab('tab-home', this)">大廳</button>
       <button class="tab-btn" onclick="switchTab('tab-cards', this)">圖鑑 / 牌庫 (94)</button>
-      <button class="tab-btn" onclick="switchTab('tab-gacha', this)">暗影寶箱抽獎</button>
+      <button class="tab-btn" onclick="switchTab('tab-gacha', this)">暗影寶箱</button>
       <button class="tab-btn" onclick="switchTab('tab-shop', this)">商店 / 交易</button>
       <button class="tab-btn" onclick="switchTab('tab-rank', this)">四大排行榜</button>
     </div>
 
     <div class="container">
-      <!-- 左側主分頁區 -->
       <div style="display:flex; flex-direction:column; gap:16px;">
-        <!-- 大廳首頁 -->
-        <div id="tab-home" class="tab-panel active card-box">
-          <h2>對戰大廳</h2>
-          <div class="row">
-            <label class="muted">選擇血量檔位：</label>
-            <select id="hp-tier-select">
-              <option value="60">60 HP（快速局）</option>
-              <option value="100">100 HP（標準局）</option>
-              <option value="250">250 HP（進階局）</option>
-              <option value="500">500 HP（長局）</option>
-              <option value="1000">1000 HP（馬拉松）</option>
-            </select>
+        <div id="tab-home" class="tab-panel active panel">
+          <h2>暗影契約大廳</h2>
+          <div class="hero-banner">
+            <div>
+              <div style="font-size:12px; color:var(--gold); letter-spacing:2px; margin-bottom:6px;">SEASON I · 永夜崛起</div>
+              <div style="font-size:20px; font-weight:900; margin-bottom:10px;">準備好迎接深淵挑戰了嗎？</div>
+              <div class="row">
+                <label class="muted">血量檔位：</label>
+                <select id="hp-tier-select">
+                  <option value="60">60 HP（快速局）</option>
+                  <option value="100">100 HP（標準局）</option>
+                  <option value="250">250 HP（進階局）</option>
+                  <option value="500">500 HP（長局）</option>
+                  <option value="1000">1000 HP（馬拉松）</option>
+                </select>
+              </div>
+            </div>
+            <div><button class="btn-play-hero" onclick="enterBattle()">開始遊戲</button></div>
           </div>
-          <button class="btn-start-big" onclick="enterBattle()">開始遊戲</button>
-          <p class="muted" style="margin-top:12px;">每日排位金幣上限：200（目前：<span id="ui-daily-gold">0</span>/200）｜ 勝利 +20 金幣 ／ 戰敗 +8 金幣</p>
+
+          <div class="lobby-cards-row">
+            <div class="stat-tile"><div class="muted">每日排位金幣上限</div><div class="val"><span id="ui-daily-gold">0</span> / 200</div></div>
+            <div class="stat-tile"><div class="muted">裝備武器外觀</div><div class="val" style="font-size:16px; color:#e5e7eb;">暗影鐵劍</div></div>
+            <div class="stat-tile"><div class="muted">對戰獎勵</div><div class="val" style="font-size:16px;">勝 +20 / 敗 +8</div></div>
+          </div>
         </div>
 
-        <!-- 圖鑑 / 牌庫 -->
-        <div id="tab-cards" class="tab-panel card-box">
+        <div id="tab-cards" class="tab-panel panel">
           <div class="row" style="justify-content:space-between;">
-            <h2>卡牌圖鑑（90 核心 + 1 運氣 + 3 管理員）</h2>
+            <h2 style="margin:0; border:none; padding:0;">卡牌圖鑑（94 張）</h2>
             <select id="card-filter" onchange="renderCardCodex()">
               <option value="ALL">全部系列</option>
               <option value="C">系列一：蓄力 (C)</option>
@@ -305,42 +444,39 @@
           <div id="codex-grid" class="card-grid"></div>
         </div>
 
-        <!-- 抽獎 -->
-        <div id="tab-gacha" class="tab-panel card-box">
+        <div id="tab-gacha" class="tab-panel panel">
           <h2>暗影寶箱抽獎</h2>
           <p class="muted">
-            小保底（10 抽必出稀有以上）：<span id="ui-pity-rare">0</span>/10 ｜
-            大保底（50 抽必出史詩/傳說）：<span id="ui-pity-epic">0</span>/50
+            小保底（10 抽必出稀有以上）：<strong id="ui-pity-rare" style="color:var(--rare);">0</strong>/10 ｜
+            大保底（50 抽必出史詩/傳說）：<strong id="ui-pity-epic" style="color:var(--epic);">0</strong>/50
           </p>
-          <div class="row" style="margin-bottom:10px;">
-            <button onclick="rollGacha(1)">單抽 (60 金幣)</button>
-            <button class="btn-gold" onclick="rollGacha(10)">十連抽 (500 金幣)</button>
+          <div class="row" style="margin-bottom:12px;">
+            <button class="btn-royal" onclick="rollGacha(1)">單抽 (60 金幣)</button>
+            <button class="btn-gold-main" onclick="rollGacha(10)">十連抽 (500 金幣)</button>
           </div>
-          <div id="gacha-results" class="card-grid" style="max-height:300px;"></div>
+          <div id="gacha-results" class="card-grid" style="max-height:280px;"></div>
         </div>
 
-        <!-- 商店與交易 -->
-        <div id="tab-shop" class="tab-panel card-box">
-          <h2>商店直購（100 金幣/張）</h2>
-          <div class="row" style="margin-bottom:14px;">
+        <div id="tab-shop" class="tab-panel panel">
+          <h2>暗影商店直購（100 金幣 / 張）</h2>
+          <div class="row" style="margin-bottom:10px;">
             <select id="shop-card" style="flex:1;"></select>
-            <button onclick="buyCard()">購買</button>
+            <button class="btn-royal" onclick="buyCard()">購買卡牌</button>
           </div>
-          <div id="shop-msg" class="muted" style="margin-bottom:16px;"></div>
+          <div id="shop-msg" class="muted" style="margin-bottom:18px;"></div>
 
-          <h2 style="border-top:1px solid var(--border); padding-top:14px;">玩家安全交易（無管理員攔截）</h2>
+          <h2>契約交易（無管理員攔截）</h2>
           <div class="row">
             <input id="trade-gold" type="number" min="0" value="20" style="width:90px;" />
             <select id="trade-card" style="flex:1;"></select>
-            <button class="btn-gold" onclick="simulateTrade()">發起交易</button>
+            <button class="btn-gold-main" onclick="simulateTrade()">發起交易</button>
           </div>
           <div id="trade-msg" class="muted" style="margin-top:8px;"></div>
         </div>
 
-        <!-- 四大排行榜 -->
-        <div id="tab-rank" class="tab-panel card-box">
+        <div id="tab-rank" class="tab-panel panel">
           <div class="row" style="justify-content:space-between;">
-            <h2>四大排行榜（自動排除開發帳號）</h2>
+            <h2 style="margin:0; border:none; padding:0;">四大排行榜（排除開發帳號）</h2>
             <select id="rank-type" onchange="renderLeaderboard()">
               <option value="currentRank">當前段位榜</option>
               <option value="wins">總勝利數榜</option>
@@ -349,35 +485,33 @@
             </select>
           </div>
           <table>
-            <thead><tr><th>#</th><th>玩家</th><th>段位</th><th>勝場 / 總場</th><th>勝率</th></tr></thead>
+            <thead><tr><th>#</th><th>契約者</th><th>段位</th><th>勝場 / 總場</th><th>勝率</th></tr></thead>
             <tbody id="rank-tbody"></tbody>
           </table>
         </div>
 
-        <!-- 開發人員控制台 -->
-        <div id="dev-panel" class="card-box" style="display:none; border-color:var(--gold);">
-          <h2>⚙ 開發人員控制台（已自動排除於排行榜）</h2>
-          <div class="row" style="margin-bottom:10px;">
+        <div id="dev-panel" class="panel" style="display:none; border-color:var(--gold);">
+          <h2>⚙ 開發人員控制台（已排除於排行榜）</h2>
+          <div class="row" style="margin-bottom:12px;">
             <input id="dev-gold-input" type="number" value="1000" min="1" style="width:120px;" />
-            <button class="btn-gold" onclick="handleDevGold()">發給自己金幣</button>
-            <button onclick="handleUnlockDevCards()">解鎖管理員專屬卡牌</button>
+            <button class="btn-gold-main" onclick="handleDevGold()">發給自己金幣</button>
+            <button class="btn-royal" onclick="handleUnlockDevCards()">解鎖管理員卡牌</button>
           </div>
-          <div id="dev-senior-box" style="display:none; margin-bottom:10px;">
+          <div id="dev-senior-box" style="display:none; margin-bottom:12px;">
             <h3>測試碼佔位狀態（高級限定）</h3>
-            <div id="dev-codes-list" style="max-height:150px; overflow-y:auto;"></div>
+            <div id="dev-codes-list" style="max-height:140px; overflow-y:auto;"></div>
           </div>
           <h3>操作日誌</h3>
           <div id="dev-logs" class="log-box" style="height:100px;"></div>
         </div>
       </div>
 
-      <!-- 右側固定聊天室 -->
-      <div class="card-box" style="height:fit-content;">
+      <div class="panel" style="height:fit-content;">
         <h2>大廳聊天室</h2>
-        <div id="chat-box" class="chat-box" style="height:360px;"></div>
+        <div id="chat-box" class="chat-box"></div>
         <div class="row">
-          <input id="chat-input" style="flex:1;" placeholder="輸入聊天訊息..." />
-          <button onclick="sendChat()">送出</button>
+          <input id="chat-input" type="text" style="flex:1;" placeholder="輸入聊天訊息..." />
+          <button class="btn-royal" onclick="sendChat()">送出</button>
         </div>
       </div>
     </div>
@@ -386,46 +520,271 @@
   <!-- ================= 3. 對戰畫面 ================= -->
   <section id="battle-screen" class="screen">
     <header>
-      <div class="brand">⚔ 對戰中（第 <span id="turn-num">1</span> 回合）</div>
-      <button class="btn-danger" onclick="backToLobby()">返回大廳</button>
+      <div class="brand">⚔ 深淵對決 · 第 <span id="turn-num">1</span> 回合</div>
+      <div class="row">
+        <button class="btn-ghost" id="sound-toggle-btn-2" onclick="toggleSound()">🔊 音效：開</button>
+        <button class="btn-danger" onclick="backToLobby()">返回大廳</button>
+      </div>
     </header>
-    <div class="container" style="grid-template-columns:1fr;">
-      <div class="card-box">
+    <div id="battle-container" class="container" style="grid-template-columns:1fr; margin-top:14px;">
+      <div class="panel">
         <div class="battle-arena">
-          <div class="fighter">
-            <strong>我方</strong>（魔力：<span id="p-mana">10</span>/10 ｜ 護盾：<span id="p-shield">0</span>）
-            <div class="muted">HP：<span id="p-hp">60</span> / <span id="p-maxhp">60</span></div>
+          <div id="player-box" class="fighter">
+            <div class="row" style="justify-content:space-between;">
+              <strong style="font-size:16px;">我方契約者</strong>
+              <span class="mana-orb">魔力 <span id="p-mana">10</span>/10</span>
+            </div>
+            <div class="muted" style="margin-top:6px;">HP：<span id="p-hp">60</span> / <span id="p-maxhp">60</span> ｜ 護盾：<strong style="color:var(--rare);" id="p-shield">0</strong></div>
             <div class="hp-bar"><div id="p-hp-bar" class="hp-fill" style="width:100%"></div></div>
           </div>
-          <div class="fighter">
-            <strong>對手</strong>（護盾：<span id="e-shield">0</span> ｜ 燃燒：<span id="e-burn">0</span> ｜ 中毒：<span id="e-poison">0</span>）
-            <div class="muted">HP：<span id="e-hp">60</span> / <span id="e-maxhp">60</span></div>
+          <div id="enemy-box" class="fighter">
+            <strong style="font-size:16px;">深淵守衛</strong>
+            <div class="muted" style="margin-top:6px;">
+              HP：<span id="e-hp">60</span> / <span id="e-maxhp">60</span> ｜ 護盾：<span id="e-shield">0</span> ｜ 燃燒：<span id="e-burn">0</span> ｜ 中毒：<span id="e-poison">0</span>
+            </div>
             <div class="hp-bar"><div id="e-hp-bar" class="hp-fill" style="width:100%"></div></div>
           </div>
         </div>
-        <div class="row" style="justify-content:space-between;">
+
+        <div class="row" style="justify-content:space-between; margin-top:10px;">
           <div class="muted">每回合開始魔力直接回滿至 10 點</div>
           <div class="row">
-            <button class="btn-outline" onclick="activeDraw()">主動抽牌 (2 魔力)</button>
-            <button class="btn-gold" onclick="endTurn()">結束回合</button>
+            <button class="btn-royal" onclick="activeDraw()">主動抽牌 (2 魔力)</button>
+            <button class="btn-gold-main" onclick="endTurn()">結束回合</button>
           </div>
         </div>
+
         <div id="hand-area" class="hand"></div>
-        <div id="battle-log" class="log-box" style="height:140px; margin-top:14px;"></div>
+        <div id="battle-log" class="log-box" style="height:130px; margin-top:14px;"></div>
       </div>
     </div>
   </section>
 
   <script>
-    // ==========================================
-    // 1. 完整 94 張卡牌資料庫（90 核心 + 1 運氣 + 3 管理員）
-    // ==========================================
+    /* ========== Web Audio API 合成音效引擎（免音檔） ========== */
+    let soundEnabled = true;
+    let audioCtx = null;
+    function getAudioCtx() {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      return audioCtx;
+    }
+    function toggleSound() {
+      soundEnabled = !soundEnabled;
+      const txt = soundEnabled ? '🔊 音效：開' : '🔇 音效：關';
+      document.getElementById('sound-toggle-btn').textContent = txt;
+      document.getElementById('sound-toggle-btn-2').textContent = txt;
+    }
+    function playTone(freq, endFreq, dur, type = 'sine', vol = 0.12) {
+      if (!soundEnabled) return;
+      try {
+        const ctx = getAudioCtx();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, ctx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), ctx.currentTime + dur);
+        gain.gain.setValueAtTime(vol, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + dur);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + dur);
+      } catch (e) {}
+    }
+    function sfxClick() { playTone(520, 320, 0.06, 'triangle', 0.07); }
+    function sfxSlash() { playTone(680, 95, 0.18, 'sawtooth', 0.11); }
+    function sfxShield() { playTone(280, 620, 0.22, 'sine', 0.1); }
+    function sfxHeal() { playTone(440, 880, 0.3, 'triangle', 0.09); }
+    function sfxGacha(rare) {
+      playTone(rare ? 523 : 330, rare ? 1046 : 440, 0.45, 'triangle', 0.13);
+      if (rare) setTimeout(() => playTone(784, 1568, 0.5, 'sine', 0.11), 110);
+    }
+
+    /* ========== 3D 滑鼠視差背景 + 閃電粒子 ========== */
+    let mouseX = 0.5, mouseY = 0.5;
+    window.addEventListener('mousemove', e => {
+      mouseX = e.clientX / window.innerWidth;
+      mouseY = e.clientY / window.innerHeight;
+    });
+
+    (function initBgCanvas() {
+      const canvas = document.getElementById('bg-canvas');
+      const ctx = canvas.getContext('2d');
+      let w = 0, h = 0, lightningAlpha = 0;
+      const particles = [];
+
+      function resize() { w = canvas.width = window.innerWidth; h = canvas.height = window.innerHeight; }
+      window.addEventListener('resize', resize);
+      resize();
+
+      for (let i = 0; i < 80; i++) {
+        particles.push({
+          x: Math.random() * w, y: Math.random() * h,
+          r: Math.random() * 2.4 + 0.5,
+          vy: -(Math.random() * 0.55 + 0.18),
+          vx: (Math.random() - 0.5) * 0.28,
+          gold: Math.random() > 0.4,
+          alpha: Math.random() * 0.65 + 0.2,
+        });
+      }
+
+      function draw() {
+        ctx.clearRect(0, 0, w, h);
+        const px = (mouseX - 0.5) * 28;
+        const py = (mouseY - 0.5) * 16;
+
+        const grad = ctx.createRadialGradient(w * 0.5 + px, h * 0.24 + py, 20, w * 0.5, h * 0.5, Math.max(w, h) * 0.85);
+        grad.addColorStop(0, '#321b59');
+        grad.addColorStop(0.48, '#120b21');
+        grad.addColorStop(1, '#05030a');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, w, h);
+
+        // 偶發遠景紫金閃電
+        if (Math.random() < 0.004) lightningAlpha = 0.22;
+        if (lightningAlpha > 0.01) {
+          ctx.fillStyle = `rgba(192, 132, 252, ${lightningAlpha})`;
+          ctx.fillRect(0, 0, w, h);
+          lightningAlpha *= 0.86;
+        }
+
+        // 深淵塔樓視差剪影
+        ctx.save();
+        ctx.translate(-px * 0.7, -py * 0.4);
+        ctx.fillStyle = 'rgba(6, 3, 12, 0.78)';
+        ctx.beginPath();
+        ctx.moveTo(w * 0.35, h + 40);
+        ctx.lineTo(w * 0.41, h * 0.42);
+        ctx.lineTo(w * 0.44, h * 0.33);
+        ctx.lineTo(w * 0.47, h * 0.38);
+        ctx.lineTo(w * 0.50, h * 0.16);
+        ctx.lineTo(w * 0.53, h * 0.38);
+        ctx.lineTo(w * 0.56, h * 0.33);
+        ctx.lineTo(w * 0.59, h * 0.42);
+        ctx.lineTo(w * 0.65, h + 40);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+
+        // 粒子
+        for (const p of particles) {
+          p.y += p.vy; p.x += p.vx;
+          if (p.y < -10) { p.y = h + 10; p.x = Math.random() * w; }
+          if (p.x < -10) p.x = w + 10;
+          if (p.x > w + 10) p.x = -10;
+          ctx.beginPath();
+          ctx.arc(p.x - px * 0.3, p.y, p.r, 0, Math.PI * 2);
+          ctx.fillStyle = p.gold ? `rgba(244, 201, 93, ${p.alpha})` : `rgba(167, 139, 250, ${p.alpha})`;
+          ctx.fill();
+        }
+        requestAnimationFrame(draw);
+      }
+      draw();
+    })();
+
+    /* ========== 戰鬥斬擊 / 火花爆發 FX 層 ========== */
+    const fxCanvas = document.getElementById('fx-canvas');
+    const fxCtx = fxCanvas.getContext('2d');
+    let fxParticles = [];
+    let fxSlashes = [];
+
+    function resizeFx() { fxCanvas.width = window.innerWidth; fxCanvas.height = window.innerHeight; }
+    window.addEventListener('resize', resizeFx);
+    resizeFx();
+
+    function spawnSlashFX(color = '#f4c95d', targetId = 'enemy-box') {
+      const el = document.getElementById(targetId);
+      const r = el ? el.getBoundingClientRect() : { left: window.innerWidth / 2, top: window.innerHeight / 3, width: 100, height: 80 };
+      const cx = r.left + r.width / 2;
+      const cy = r.top + r.height / 2;
+      fxSlashes.push({ x: cx, y: cy, color, life: 1 });
+      for (let i = 0; i < 24; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const spd = Math.random() * 6 + 2;
+        fxParticles.push({ x: cx, y: cy, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, r: Math.random() * 3.5 + 1, color, life: 1 });
+      }
+    }
+
+    function spawnBurstFX(color = '#38bdf8', targetId = 'player-box') {
+      const el = document.getElementById(targetId);
+      const r = el ? el.getBoundingClientRect() : { left: window.innerWidth / 2, top: window.innerHeight / 3, width: 100, height: 80 };
+      const cx = r.left + r.width / 2;
+      const cy = r.top + r.height / 2;
+      for (let i = 0; i < 22; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const spd = Math.random() * 4.5 + 1.2;
+        fxParticles.push({ x: cx, y: cy, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd - 1.5, r: Math.random() * 3 + 1.2, color, life: 1 });
+      }
+    }
+
+    (function loopFx() {
+      fxCtx.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
+      fxSlashes = fxSlashes.filter(s => s.life > 0.02);
+      for (const s of fxSlashes) {
+        fxCtx.save();
+        fxCtx.translate(s.x, s.y);
+        fxCtx.rotate(-0.55);
+        fxCtx.strokeStyle = s.color;
+        fxCtx.globalAlpha = s.life;
+        fxCtx.lineWidth = 6 * s.life;
+        fxCtx.beginPath();
+        fxCtx.arc(0, 0, 95 * (1.2 - s.life * 0.4), -0.9, 0.9);
+        fxCtx.stroke();
+        fxCtx.restore();
+        s.life -= 0.07;
+      }
+      fxParticles = fxParticles.filter(p => p.life > 0.02);
+      for (const p of fxParticles) {
+        p.x += p.vx; p.y += p.vy; p.vy += 0.12; p.life -= 0.035;
+        fxCtx.globalAlpha = p.life;
+        fxCtx.fillStyle = p.color;
+        fxCtx.beginPath();
+        fxCtx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        fxCtx.fill();
+      }
+      fxCtx.globalAlpha = 1;
+      requestAnimationFrame(loopFx);
+    })();
+
+    function showFloatText(text, targetId, color = '#fb923c') {
+      const el = document.getElementById(targetId);
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      const div = document.createElement('div');
+      div.className = 'float-dmg';
+      div.style.left = `${r.left + r.width / 2 + (Math.random() - 0.5) * 40}px`;
+      div.style.top = `${r.top + r.height / 2}px`;
+      div.style.color = color;
+      div.textContent = text;
+      document.body.appendChild(div);
+      setTimeout(() => div.remove(), 950);
+    }
+
+    function triggerShake() {
+      const box = document.getElementById('battle-container');
+      box.classList.remove('screen-shake');
+      void box.offsetWidth;
+      box.classList.add('screen-shake');
+    }
+
+    /* 3D 卡片懸停傾斜綁定 */
+    function bindTiltCards() {
+      document.querySelectorAll('.play-card, .mini-card').forEach(card => {
+        card.onmousemove = e => {
+          const r = card.getBoundingClientRect();
+          const rx = ((e.clientY - r.top) / r.height - 0.5) * -14;
+          const ry = ((e.clientX - r.left) / r.width - 0.5) * 14;
+          card.style.transform = `rotateX(${rx}deg) rotateY(${ry}deg) translateY(-3px)`;
+        };
+        card.onmouseleave = () => { card.style.transform = ''; };
+      });
+    }
+
+    /* ========== 完整 94 張卡牌資料庫 ========== */
     function buildFullCardDB() {
       const db = {};
-      const rarityPlan = [
-        'common','common','common','common','common','common','common','common',
-        'rare','rare','rare','rare','epic','epic','legendary'
-      ];
+      const rarityPlan = ['common','common','common','common','common','common','common','common','rare','rare','rare','rare','epic','epic','legendary'];
       const seriesMeta = [
         { code: 'C', label: '蓄力', names: ['微光聚能','暗潮凝聚','蓄勢待發','星核壓縮','靜電積蓄','重砲預熱','影刃蓄力','靈壓聚集','裂空蓄能','雷霆聚勢','極光充能','深淵蓄勢','超新星聚能','滅世蓄力','終焉星爆'] },
         { code: 'K', label: '連擊', names: ['疾風連刺','順勢格擋','殘影追擊','雙刃旋舞','輕盈滑步','流光連彈','破風連擊','瞬影步','三連斬','幻影連環','音速突襲','連鎖爆破','影舞狂襲','千刃亂舞','極速連斬・絕'] },
@@ -434,7 +793,6 @@
         { code: 'R', label: '雙刃劍', names: ['血契斬擊','透支魔能','狂怒之刃','孤注一擲','苦痛轉化','焚血突刺','破釜沉舟','禁忌藥劑','暗影獻祭','靈魂燃燒','雙生刃誓','絕境狂熱','命運賭局','禁忌契約','末日狂想・血祭'] },
         { code: 'B', label: '基礎武器', names: ['基礎斬擊','舉盾格擋','重型橫掃','堅固防線','戰術洞察','緊急包紮','十字斬','鐵壁姿態','精準打擊','騎士之誓','魔力精粹','武器磨礪','旋風連斬','聖光庇佑','破空一閃・極'] },
       ];
-
       seriesMeta.forEach(s => {
         s.names.forEach((name, idx) => {
           const id = `${s.code}-${String(idx + 1).padStart(2, '0')}`;
@@ -444,8 +802,7 @@
           const shield = (s.code === 'B' && idx % 2 === 1) ? cost * 2 + 1 : 0;
           const card = {
             id, name, series: s.code, seriesLabel: s.label, rarity, cost,
-            dmg: shield ? 0 : dmg,
-            shield,
+            dmg: shield ? 0 : dmg, shield,
             heal: (s.code === 'B' && (idx === 5 || idx === 13)) ? cost * 2 : 0,
             burn: (s.code === 'D' && idx % 2 === 0) ? 2 + Math.floor(idx / 4) : 0,
             poison: (s.code === 'D' && idx % 2 === 1) ? 2 + Math.floor(idx / 4) : 0,
@@ -455,8 +812,8 @@
           const parts = [];
           if (card.dmg) parts.push(`造成 ${card.dmg} 傷`);
           if (card.comboDmg) parts.push(`連擊 ${card.comboDmg}`);
-          if (card.shield) parts.push(`獲得 ${card.shield} 護盾`);
-          if (card.heal) parts.push(`回復 ${card.heal} 生命`);
+          if (card.shield) parts.push(`護盾 +${card.shield}`);
+          if (card.heal) parts.push(`回血 +${card.heal}`);
           if (card.burn) parts.push(`燃燒 +${card.burn}`);
           if (card.poison) parts.push(`中毒 +${card.poison}`);
           if (card.draw) parts.push(`抽 ${card.draw} 牌`);
@@ -464,37 +821,17 @@
           db[id] = card;
         });
       });
-
-      // 彩蛋卡
-      db['LUCK-01'] = {
-        id: 'LUCK-01', name: '運氣', series: 'LUCK', seriesLabel: '彩蛋', rarity: 'luck', cost: 2,
-        dmg: 0, luck: true, desc: '隨機觸發：大傷 / 回血 / 滿盾 / 抽 3 牌。'
-      };
-      // 管理員專屬卡
-      db['DEV-01'] = {
-        id: 'DEV-01', name: '管理員之怒・強制清場', series: 'DEV', seriesLabel: '管理員', rarity: 'dev',
-        cost: 1, dmg: 999, devOnly: true, minTier: 'mid', desc: '無視護盾造成 999 傷（僅限開發帳號）。'
-      };
-      db['DEV-02'] = {
-        id: 'DEV-02', name: '系統調試・魔力無限', series: 'DEV', seriesLabel: '管理員', rarity: 'dev',
-        cost: 0, mana: 10, draw: 3, devOnly: true, minTier: 'mid', desc: '回復 10 魔力並抽 3 張牌。'
-      };
-      db['DEV-03'] = {
-        id: 'DEV-03', name: '伺服器權限・全狀態凍結', series: 'DEV', seriesLabel: '管理員', rarity: 'dev',
-        cost: 0, heal: 100, devOnly: true, minTier: 'senior', desc: '高級限定：回復 100 生命並凍結對手。'
-      };
+      db['LUCK-01'] = { id: 'LUCK-01', name: '運氣', series: 'LUCK', seriesLabel: '彩蛋', rarity: 'luck', cost: 2, luck: true, desc: '隨機觸發：18 穿甲傷 / 回 15 血 / 15 盾 / 抽 3 牌。' };
+      db['DEV-01'] = { id: 'DEV-01', name: '管理員之怒・強制清場', series: 'DEV', seriesLabel: '管理員', rarity: 'dev', cost: 1, dmg: 999, devOnly: true, minTier: 'mid', desc: '無視護盾造成 999 傷。' };
+      db['DEV-02'] = { id: 'DEV-02', name: '系統調試・魔力無限', series: 'DEV', seriesLabel: '管理員', rarity: 'dev', cost: 0, mana: 10, draw: 3, devOnly: true, minTier: 'mid', desc: '回復 10 魔力並抽 3 張牌。' };
+      db['DEV-03'] = { id: 'DEV-03', name: '伺服器權限・全狀態凍結', series: 'DEV', seriesLabel: '管理員', rarity: 'dev', cost: 0, heal: 100, devOnly: true, minTier: 'senior', desc: '高級限定：回復 100 生命。' };
       return db;
     }
 
     const CARD_DB = buildFullCardDB();
     const ALL_CARD_LIST = Object.values(CARD_DB);
     const GACHA_POOL = ALL_CARD_LIST.filter(c => !c.devOnly);
-
-    const STARTER_DECK = [
-      'B-01','B-01','B-01','B-02','B-02','B-02',
-      'B-03','B-03','B-04','B-04','B-05','B-06',
-      'C-01','C-01','K-01','K-01','K-02','D-01','I-01','B-07'
-    ];
+    const STARTER_DECK = ['B-01','B-01','B-01','B-02','B-02','B-02','B-03','B-03','B-04','B-04','B-05','B-06','C-01','C-01','K-01','K-01','K-02','D-01','I-01','B-07'];
 
     const DEV_INVITE_CODES = JSON.parse(localStorage.getItem('abyss_dev_codes') || 'null') || {
       'YEEPRO1': { tier: 'senior', usedBy: null },
@@ -518,17 +855,14 @@
 
     const DEV_LOGS = [];
     let currentPlayer = null;
-    const battle = {
-      turn: 1, maxHp: 60, pHp: 60, pShield: 0, pMana: 10,
-      playedThisTurn: 0, eHp: 60, eShield: 0, eBurn: 0, ePoison: 0,
-      deck: [], hand: [], over: false,
-    };
+    const battle = { turn: 1, maxHp: 60, pHp: 60, pShield: 0, pMana: 10, playedThisTurn: 0, eHp: 60, eShield: 0, eBurn: 0, ePoison: 0, deck: [], hand: [], over: false };
 
     function showScreen(id) {
       document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
       document.getElementById(id).classList.add('active');
     }
     function switchTab(id, btn) {
+      sfxClick();
       document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
       document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
       document.getElementById(id).classList.add('active');
@@ -544,23 +878,15 @@
     function handleLogin() {
       const name = document.getElementById('login-name-input').value.trim();
       if (!name) return alert('請先輸入帳號名稱');
+      sfxGacha(false);
       const saved = JSON.parse(localStorage.getItem('abyss_player') || 'null');
-      if (saved && saved.accountName === name) {
-        currentPlayer = saved;
-      } else {
+      if (saved && saved.accountName === name) currentPlayer = saved;
+      else {
         currentPlayer = {
           uid: 'P_' + Math.floor(Math.random() * 90000 + 10000),
-          accountName: name,
-          role: 'player',
-          excludeFromLeaderboard: false,
-          gold: 100,
-          dailyGold: 0,
-          rankTier: 1,
-          seasonPeakTier: 1,
-          totalWins: 0,
-          totalMatches: 0,
-          pityRare: 0,
-          pityEpic: 0,
+          accountName: name, role: 'player', excludeFromLeaderboard: false,
+          gold: 100, dailyGold: 0, rankTier: 1, seasonPeakTier: 1, totalWins: 0, totalMatches: 0,
+          pityRare: 0, pityEpic: 0,
           ownedCards: STARTER_DECK.reduce((a, id) => { a[id] = (a[id] || 0) + 1; return a; }, {}),
           activeDeck: [...STARTER_DECK],
         };
@@ -572,7 +898,7 @@
       showScreen('lobby-screen');
       renderLobby();
     }
-    function handleLogout() { currentPlayer = null; showScreen('login-screen'); }
+    function handleLogout() { sfxClick(); currentPlayer = null; showScreen('login-screen'); }
     document.getElementById('login-name-input').addEventListener('keydown', e => { if (e.key === 'Enter') handleLogin(); });
 
     function populateShopSelects() {
@@ -606,11 +932,13 @@
         currentPlayer.role = rec.tier === 'senior' ? 'dev_senior' : 'dev_mid';
         currentPlayer.excludeFromLeaderboard = true;
         saveState();
+        sfxGacha(true);
         DEV_LOGS.unshift(`[${new Date().toLocaleTimeString()}] 兌換 ${code} -> ${currentPlayer.role}`);
         appendChat('系統', `兌換成功！已升級為「${rec.tier === 'senior' ? '高級' : '中級'}開發人員」（不入排行榜）。`, true);
         renderLobby();
         return;
       }
+      sfxClick();
       appendChat(currentPlayer.accountName, raw, false);
     }
     document.getElementById('chat-input').addEventListener('keydown', e => { if (e.key === 'Enter') sendChat(); });
@@ -622,7 +950,7 @@
       currentPlayer.gold -= 100;
       currentPlayer.ownedCards[id] = (currentPlayer.ownedCards[id] || 0) + 1;
       currentPlayer.activeDeck.push(id);
-      saveState();
+      saveState(); sfxHeal();
       msg.textContent = `購買成功！【${CARD_DB[id].name}】已加入牌庫。`;
       renderLobby();
     }
@@ -635,7 +963,7 @@
       currentPlayer.gold -= g;
       currentPlayer.ownedCards[cid] = (currentPlayer.ownedCards[cid] || 0) + 1;
       currentPlayer.activeDeck.push(cid);
-      saveState();
+      saveState(); sfxShield();
       msg.textContent = `交易完成！以 ${g} 金幣換得【${CARD_DB[cid].name}】。`;
       renderLobby();
     }
@@ -645,20 +973,20 @@
       if (currentPlayer.gold < cost) return alert(`金幣不足（需要 ${cost} 金幣）`);
       currentPlayer.gold -= cost;
       const pulled = [];
+      let bestColor = '#38bdf8';
+      let hasHigh = false;
       for (let i = 0; i < count; i++) {
-        currentPlayer.pityRare++;
-        currentPlayer.pityEpic++;
+        currentPlayer.pityRare++; currentPlayer.pityEpic++;
         let targetRarity = 'common';
         const r = Math.random();
         if (currentPlayer.pityEpic >= 50 || r < 0.04) {
           targetRarity = r < 0.015 ? 'legendary' : 'epic';
-          currentPlayer.pityEpic = 0;
-          currentPlayer.pityRare = 0;
+          currentPlayer.pityEpic = 0; currentPlayer.pityRare = 0;
+          hasHigh = true; bestColor = targetRarity === 'legendary' ? '#fb923c' : '#c084fc';
         } else if (currentPlayer.pityRare >= 10 || r < 0.25) {
-          targetRarity = 'rare';
-          currentPlayer.pityRare = 0;
+          targetRarity = 'rare'; currentPlayer.pityRare = 0;
         } else if (r > 0.995) {
-          targetRarity = 'luck';
+          targetRarity = 'luck'; hasHigh = true; bestColor = '#2dd4bf';
         }
         const candidates = GACHA_POOL.filter(c => c.rarity === targetRarity);
         const card = candidates[Math.floor(Math.random() * candidates.length)] || CARD_DB['B-01'];
@@ -667,11 +995,22 @@
         pulled.push(card);
       }
       saveState();
+      sfxGacha(hasHigh);
+
+      // 啟動光柱開箱動畫
+      document.getElementById('gacha-pillar').style.background = bestColor;
+      document.getElementById('gacha-reveal-grid').innerHTML = pulled.map((c, idx) =>
+        `<div class="mini-card r-${c.rarity} reveal-card" style="animation-delay:${idx * 0.07}s;"><strong>[${c.cost}] ${c.name}</strong><span class="muted">${c.desc}</span></div>`
+      ).join('');
+      document.getElementById('gacha-overlay').classList.add('active');
+
       document.getElementById('gacha-results').innerHTML = pulled.map(c =>
         `<div class="mini-card r-${c.rarity}"><strong>[${c.cost}] ${c.name}</strong><span class="muted">${c.desc}</span></div>`
       ).join('');
       renderLobby();
+      bindTiltCards();
     }
+    function closeGachaOverlay() { sfxClick(); document.getElementById('gacha-overlay').classList.remove('active'); }
 
     function renderCardCodex() {
       const filter = document.getElementById('card-filter').value;
@@ -679,11 +1018,12 @@
       document.getElementById('codex-grid').innerHTML = list.map(c => {
         const owned = currentPlayer.ownedCards[c.id] || 0;
         return `<div class="mini-card r-${c.rarity}">
-          <div><strong>[${c.cost}] ${c.name}</strong><div class="muted">${c.id} · ${c.seriesLabel}</div></div>
+          <div><strong style="color:var(--gold);">[${c.cost}] ${c.name}</strong><div class="muted">${c.id} · ${c.seriesLabel}</div></div>
           <div class="muted">${c.desc}</div>
           <div style="color:${owned > 0 ? '#4ade80' : '#a1a1aa'}">擁有：${owned} 張</div>
         </div>`;
       }).join('');
+      bindTiltCards();
     }
 
     function renderLeaderboard() {
@@ -704,13 +1044,11 @@
     function handleDevGold() {
       const amt = Math.floor(Number(document.getElementById('dev-gold-input').value));
       if (amt > 0) {
-        currentPlayer.gold += amt;
-        saveState();
+        currentPlayer.gold += amt; saveState(); sfxHeal();
         DEV_LOGS.unshift(`[${new Date().toLocaleTimeString()}] 發放 ${amt} 金幣`);
         renderLobby();
       }
     }
-
     function handleUnlockDevCards() {
       ['DEV-01', 'DEV-02', 'DEV-03'].forEach(id => {
         const c = CARD_DB[id];
@@ -719,7 +1057,7 @@
           if (!currentPlayer.activeDeck.includes(id)) currentPlayer.activeDeck.push(id);
         }
       });
-      saveState();
+      saveState(); sfxGacha(true);
       DEV_LOGS.unshift(`[${new Date().toLocaleTimeString()}] 解鎖管理員專屬卡牌`);
       renderLobby();
     }
@@ -753,41 +1091,35 @@
       document.getElementById('dev-logs').innerHTML = DEV_LOGS.length ? DEV_LOGS.map(l => `<div>${l}</div>`).join('') : '<div class="muted">尚無日誌</div>';
     }
 
-    // 對戰邏輯
     function shuffle(arr) {
       const a = [...arr];
-      for (let i = a.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [a[i], a[j]] = [a[j], a[i]];
-      }
+      for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
       return a;
     }
     function addBattleLog(text) {
       const el = document.getElementById('battle-log');
       const div = document.createElement('div');
-      div.textContent = text;
-      el.appendChild(div);
-      el.scrollTop = el.scrollHeight;
+      div.textContent = text; el.appendChild(div); el.scrollTop = el.scrollHeight;
     }
     function enterBattle() {
+      sfxGacha(false);
       const hp = Number(document.getElementById('hp-tier-select').value);
       battle.maxHp = hp; battle.pHp = hp; battle.eHp = hp;
       battle.pShield = 0; battle.eShield = 0; battle.eBurn = 0; battle.ePoison = 0;
       battle.pMana = 10; battle.turn = 1; battle.playedThisTurn = 0; battle.over = false;
-      battle.deck = shuffle(currentPlayer.activeDeck);
-      battle.hand = [];
+      battle.deck = shuffle(currentPlayer.activeDeck); battle.hand = [];
       document.getElementById('battle-log').innerHTML = '';
       for (let i = 0; i < 4; i++) drawOne(true);
       addBattleLog(`對戰開始！血量上限 ${hp} HP，魔力 10/10。`);
       showScreen('battle-screen');
       renderBattle();
     }
-    function backToLobby() { showScreen('lobby-screen'); renderLobby(); }
+    function backToLobby() { sfxClick(); showScreen('lobby-screen'); renderLobby(); }
     function drawOne(free = false) {
       if (battle.deck.length === 0) battle.deck = shuffle(currentPlayer.activeDeck);
       if (!free) {
         if (battle.pMana < 2) { addBattleLog('魔力不足（主動抽牌需 2 魔力）。'); return; }
-        battle.pMana -= 2;
+        battle.pMana -= 2; sfxClick();
       }
       battle.hand.push(battle.deck.pop());
       renderBattle();
@@ -801,15 +1133,14 @@
         battle.eShield -= blk; dmg -= blk;
       }
       battle.eHp = Math.max(0, battle.eHp - dmg);
+      sfxSlash();
+      spawnSlashFX(rawDmg >= 15 ? '#fb923c' : '#f4c95d', 'enemy-box');
+      showFloatText(`-${rawDmg}`, 'enemy-box', rawDmg >= 15 ? '#facc15' : '#fb923c');
+      triggerShake();
       if (battle.eHp <= 0) {
-        battle.over = true;
-        currentPlayer.totalMatches++;
-        currentPlayer.totalWins++;
-        if (currentPlayer.dailyGold < 200) {
-          currentPlayer.gold += 20;
-          currentPlayer.dailyGold += 20;
-        }
-        saveState();
+        battle.over = true; currentPlayer.totalMatches++; currentPlayer.totalWins++;
+        if (currentPlayer.dailyGold < 200) { currentPlayer.gold += 20; currentPlayer.dailyGold += 20; }
+        saveState(); sfxGacha(true);
         addBattleLog('勝利！獲得 20 金幣。');
       }
     }
@@ -824,17 +1155,17 @@
       if (card.luck) {
         const r = Math.floor(Math.random() * 4);
         if (r === 0) { dealDamageToEnemy(18, true); addBattleLog('【運氣】觸發：無視護盾 18 傷害！'); }
-        else if (r === 1) { battle.pHp = Math.min(battle.maxHp, battle.pHp + 15); addBattleLog('【運氣】觸發：回復 15 生命！'); }
-        else if (r === 2) { battle.pShield += 15; addBattleLog('【運氣】觸發：獲得 15 護盾！'); }
-        else { for (let i = 0; i < 3; i++) drawOne(true); addBattleLog('【運氣】觸發：免費抽 3 張牌！'); }
+        else if (r === 1) { battle.pHp = Math.min(battle.maxHp, battle.pHp + 15); sfxHeal(); spawnBurstFX('#4ade80', 'player-box'); showFloatText('+15', 'player-box', '#4ade80'); addBattleLog('【運氣】觸發：回復 15 生命！'); }
+        else if (r === 2) { battle.pShield += 15; sfxShield(); spawnBurstFX('#38bdf8', 'player-box'); showFloatText('+15 盾', 'player-box', '#38bdf8'); addBattleLog('【運氣】觸發：獲得 15 護盾！'); }
+        else { for (let i = 0; i < 3; i++) drawOne(true); sfxGacha(false); addBattleLog('【運氣】觸發：免費抽 3 張牌！'); }
       } else {
         if (card.dmg) {
           const d = (card.comboDmg && battle.playedThisTurn > 0) ? card.comboDmg : card.dmg;
           dealDamageToEnemy(d, !!card.devOnly);
           addBattleLog(`打出【${card.name}】，造成 ${d} 傷。`);
         }
-        if (card.shield) { battle.pShield += card.shield; addBattleLog(`獲得 ${card.shield} 護盾。`); }
-        if (card.heal) { battle.pHp = Math.min(battle.maxHp, battle.pHp + card.heal); addBattleLog(`回復 ${card.heal} 生命。`); }
+        if (card.shield) { battle.pShield += card.shield; sfxShield(); spawnBurstFX('#38bdf8', 'player-box'); showFloatText(`+${card.shield} 盾`, 'player-box', '#38bdf8'); addBattleLog(`獲得 ${card.shield} 護盾。`); }
+        if (card.heal) { battle.pHp = Math.min(battle.maxHp, battle.pHp + card.heal); sfxHeal(); spawnBurstFX('#4ade80', 'player-box'); showFloatText(`+${card.heal}`, 'player-box', '#4ade80'); addBattleLog(`回復 ${card.heal} 生命。`); }
         if (card.burn) battle.eBurn += card.burn;
         if (card.poison) battle.ePoison += card.poison;
         if (card.mana) battle.pMana = Math.min(10, battle.pMana + card.mana);
@@ -846,41 +1177,24 @@
 
     function endTurn() {
       if (battle.over) return;
-      if (battle.eBurn > 0) {
-        dealDamageToEnemy(battle.eBurn, true);
-        addBattleLog(`對手燃燒受到 ${battle.eBurn} 傷。`);
-        battle.eBurn = Math.max(0, battle.eBurn - 1);
-      }
-      if (!battle.over && battle.ePoison > 0) {
-        dealDamageToEnemy(battle.ePoison, true);
-        addBattleLog(`對手中毒受到 ${battle.ePoison} 傷。`);
-        battle.ePoison = Math.max(0, battle.ePoison - 1);
-      }
+      if (battle.eBurn > 0) { dealDamageToEnemy(battle.eBurn, true); addBattleLog(`對手燃燒受到 ${battle.eBurn} 傷。`); battle.eBurn = Math.max(0, battle.eBurn - 1); }
+      if (!battle.over && battle.ePoison > 0) { dealDamageToEnemy(battle.ePoison, true); addBattleLog(`對手中毒受到 ${battle.ePoison} 傷。`); battle.ePoison = Math.max(0, battle.ePoison - 1); }
       if (!battle.over) {
         let eDmg = 4 + Math.floor(battle.turn / 3);
-        if (battle.pShield > 0) {
-          const blk = Math.min(battle.pShield, eDmg);
-          battle.pShield -= blk; eDmg -= blk;
-        }
+        if (battle.pShield > 0) { const blk = Math.min(battle.pShield, eDmg); battle.pShield -= blk; eDmg -= blk; }
         battle.pHp = Math.max(0, battle.pHp - eDmg);
+        spawnSlashFX('#ef4444', 'player-box');
+        showFloatText(`-${eDmg}`, 'player-box', '#ef4444');
+        triggerShake(); sfxSlash();
         addBattleLog(`對手反擊造成 ${eDmg} 傷。`);
         if (battle.pHp <= 0) {
-          battle.over = true;
-          currentPlayer.totalMatches++;
-          if (currentPlayer.dailyGold < 200) {
-            currentPlayer.gold += 8;
-            currentPlayer.dailyGold += 8;
-          }
+          battle.over = true; currentPlayer.totalMatches++;
+          if (currentPlayer.dailyGold < 200) { currentPlayer.gold += 8; currentPlayer.dailyGold += 8; }
           saveState();
           addBattleLog('戰敗，獲得 8 金幣安慰獎。');
         }
       }
-      if (!battle.over) {
-        battle.turn++;
-        battle.pMana = 10;
-        battle.playedThisTurn = 0;
-        drawOne(true);
-      }
+      if (!battle.over) { battle.turn++; battle.pMana = 10; battle.playedThisTurn = 0; drawOne(true); }
       renderBattle();
     }
 
@@ -900,11 +1214,12 @@
 
       document.getElementById('hand-area').innerHTML = battle.hand.map((id, idx) => {
         const c = CARD_DB[id];
-        return `<div class="play-card ${c.devOnly ? 'dev-card' : ''}" onclick="playCard(${idx})">
-          <div><strong style="color:#facc15;">[${c.cost}] ${c.name}</strong></div>
+        return `<div class="play-card r-${c.rarity}" onclick="playCard(${idx})">
+          <div><strong style="color:var(--gold);">[${c.cost}] ${c.name}</strong></div>
           <div class="muted">${c.desc}</div>
         </div>`;
       }).join('');
+      bindTiltCards();
     }
   </script>
 </body>
