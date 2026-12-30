@@ -3,18 +3,16 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Pixel Fighter Prototype</title>
+    <title>Pixel Fighter V2</title>
     <style>
         body, html { margin: 0; padding: 0; width: 100%; height: 100%; background-color: #222; overflow: hidden; touch-action: none; font-family: 'Courier New', Courier, monospace; }
         canvas { display: block; width: 100%; height: 100%; background-color: #333; }
         
-        /* 開始按鈕 (用來解鎖瀏覽器的音效限制) */
-        #startScreen { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); display: flex; justify-content: center; align-items: center; z-index: 100; color: white; flex-direction: column; }
+        #startScreen { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); display: flex; justify-content: center; align-items: center; z-index: 100; color: white; flex-direction: column; }
         #startBtn { padding: 15px 30px; font-size: 24px; font-family: inherit; background: #e74c3c; color: white; border: 4px solid #fff; cursor: pointer; text-transform: uppercase; }
         
-        /* 虛擬按鍵 UI 層 */
         #uiLayer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; display: none; z-index: 10; }
-        .btn { position: absolute; background: rgba(255, 255, 255, 0.2); border: 2px solid rgba(255, 255, 255, 0.5); border-radius: 50%; display: flex; justify-content: center; align-items: center; color: rgba(255,255,255,0.7); font-weight: bold; pointer-events: auto; user-select: none; }
+        .btn { position: absolute; background: rgba(255, 255, 255, 0.2); border: 2px solid rgba(255, 255, 255, 0.5); border-radius: 50%; display: flex; justify-content: center; align-items: center; color: rgba(255,255,255,0.8); font-weight: bold; pointer-events: auto; user-select: none; }
         .btn:active { background: rgba(255, 255, 255, 0.5); }
         
         /* 左手控制 */
@@ -28,35 +26,49 @@
         #btnKick { width: 60px; height: 60px; right: 90px; bottom: 160px; }
         #btnUpper { width: 60px; height: 60px; right: 20px; bottom: 100px; }
         #btnLowKick { width: 60px; height: 60px; right: 90px; bottom: 40px; }
-        #btnGuard { width: 70px; height: 70px; right: 240px; bottom: 40px; border-color: #3498db; color: #3498db;}
+        #btnGuard { width: 70px; height: 70px; right: 240px; bottom: 40px; border-color: #3498db; color: #3498db; }
         
         /* 血條 UI */
-        #hud { position: absolute; top: 20px; left: 0; width: 100%; display: flex; justify-content: space-between; padding: 0 50px; box-sizing: border-box; pointer-events: none; }
-        .hp-bar-container { width: 40%; height: 20px; background: #555; border: 3px solid #fff; position: relative; }
-        .hp-bar { height: 100%; background: #e74c3c; width: 100%; transition: width 0.1s; }
-        #p2-hp { transform: scaleX(-1); }
+        #hud { position: absolute; top: 20px; left: 0; width: 100%; display: flex; justify-content: space-between; align-items: center; padding: 0 40px; box-sizing: border-box; pointer-events: none; }
+        .hp-wrap { width: 42%; }
+        .hp-label { color: #fff; font-size: 14px; font-weight: bold; margin-bottom: 4px; display: flex; justify-content: space-between; }
+        .hp-bar-container { width: 100%; height: 22px; background: #444; border: 3px solid #fff; position: relative; }
+        .hp-bar { height: 100%; background: #e74c3c; width: 100%; transition: width 0.08s; }
+        #p1-hp { background: #3498db; }
+        #p2-hp { transform: scaleX(-1); float: right; }
+
+        /* 狀態提示文字 */
+        #banner { position: absolute; top: 25%; left: 50%; transform: translateX(-50%); color: #fff; font-size: 40px; font-weight: bold; text-shadow: 0 0 10px #000; display: none; z-index: 20; pointer-events: none; text-align: center; }
+        #restartBtn { margin-top: 15px; padding: 10px 25px; font-size: 18px; font-family: inherit; background: #2ecc71; color: white; border: 3px solid #fff; cursor: pointer; display: none; pointer-events: auto; }
     </style>
 </head>
 <body>
 
-    <!-- 遊戲畫布 -->
     <canvas id="gameCanvas"></canvas>
-
-    <!-- 戰鬥 BGM -->
     <audio id="bgm" src="Forsaken OST ~ LIVING LEGEND_320k.mp3" loop></audio>
 
-    <!-- 開始畫面 -->
     <div id="startScreen">
-        <h1 style="margin-bottom: 20px;">PIXEL FIGHTER</h1>
+        <h1 style="margin-bottom: 20px;">PIXEL FIGHTER V2</h1>
+        <p style="color: #aaa; margin-bottom: 20px; font-size: 14px;">命中閃白 0.15 秒內再按一次攻擊鍵 → 觸發黑閃 (2.5x)</p>
         <button id="startBtn">INSERT COIN</button>
     </div>
 
-    <!-- UI 與 控制 -->
     <div id="uiLayer">
         <div id="hud">
-            <div class="hp-bar-container"><div class="hp-bar" id="p1-hp"></div></div>
+            <div class="hp-wrap">
+                <div class="hp-label"><span>P1 (YOU)</span><span id="p1-hp-text">500 / 500</span></div>
+                <div class="hp-bar-container"><div class="hp-bar" id="p1-hp"></div></div>
+            </div>
             <div style="color: white; font-size: 24px; font-weight: bold;">VS</div>
-            <div class="hp-bar-container"><div class="hp-bar" id="p2-hp"></div></div>
+            <div class="hp-wrap">
+                <div class="hp-label"><span id="p2-hp-text">500 / 500</span><span>P2 (AI)</span></div>
+                <div class="hp-bar-container"><div class="hp-bar" id="p2-hp"></div></div>
+            </div>
+        </div>
+
+        <div id="banner">
+            <div id="bannerText"></div>
+            <button id="restartBtn">再戰一局</button>
         </div>
         
         <!-- 左手 -->
@@ -78,86 +90,160 @@
         const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
         
         function playSFX(type) {
-            if(audioCtx.state === 'suspended') audioCtx.resume();
+            if (audioCtx.state === 'suspended') audioCtx.resume();
             const osc = audioCtx.createOscillator();
             const gain = audioCtx.createGain();
             osc.connect(gain);
             gain.connect(audioCtx.destination);
-            
             const now = audioCtx.currentTime;
-            
-            if (type === 'punch') {
+
+            if (type === 'whiff') {
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(220, now);
+                osc.frequency.exponentialRampToValueAtTime(90, now + 0.08);
+                gain.gain.setValueAtTime(0.15, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.08);
+                osc.start(now); osc.stop(now + 0.08);
+            } else if (type === 'hit_punch') {
                 osc.type = 'square';
-                osc.frequency.setValueAtTime(150, now);
-                osc.frequency.exponentialRampToValueAtTime(40, now + 0.1);
-                gain.gain.setValueAtTime(0.5, now);
+                osc.frequency.setValueAtTime(180, now);
+                osc.frequency.exponentialRampToValueAtTime(45, now + 0.1);
+                gain.gain.setValueAtTime(0.4, now);
                 gain.gain.exponentialRampToValueAtTime(0.01, now + 0.1);
-                osc.start(now);
-                osc.stop(now + 0.1);
+                osc.start(now); osc.stop(now + 0.1);
+            } else if (type === 'hit_kick') {
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(130, now);
+                osc.frequency.exponentialRampToValueAtTime(35, now + 0.14);
+                gain.gain.setValueAtTime(0.45, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.14);
+                osc.start(now); osc.stop(now + 0.14);
+            } else if (type === 'hit_upper') {
+                osc.type = 'square';
+                osc.frequency.setValueAtTime(120, now);
+                osc.frequency.exponentialRampToValueAtTime(420, now + 0.16);
+                gain.gain.setValueAtTime(0.45, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.16);
+                osc.start(now); osc.stop(now + 0.16);
+            } else if (type === 'hit_low') {
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(110, now);
+                osc.frequency.exponentialRampToValueAtTime(30, now + 0.12);
+                gain.gain.setValueAtTime(0.5, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.12);
+                osc.start(now); osc.stop(now + 0.12);
             } else if (type === 'guard') {
                 osc.type = 'triangle';
-                osc.frequency.setValueAtTime(600, now);
-                osc.frequency.setValueAtTime(800, now + 0.05);
+                osc.frequency.setValueAtTime(500, now);
+                osc.frequency.setValueAtTime(650, now + 0.04);
                 gain.gain.setValueAtTime(0.3, now);
-                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.15);
-                osc.start(now);
-                osc.stop(now + 0.15);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.1);
+                osc.start(now); osc.stop(now + 0.1);
+            } else if (type === 'just_guard') {
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(1100, now);
+                osc.frequency.exponentialRampToValueAtTime(1800, now + 0.15);
+                gain.gain.setValueAtTime(0.45, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.25);
+                osc.start(now); osc.stop(now + 0.25);
+            } else if (type === 'black_flash') {
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(90, now);
+                osc.frequency.exponentialRampToValueAtTime(20, now + 0.28);
+                gain.gain.setValueAtTime(0.8, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.28);
+                osc.start(now); osc.stop(now + 0.28);
             }
         }
 
-        // === 遊戲初始化與主迴圈 ===
+        // === 招式數值表 (含 Hitbox 與高低段) ===
+        const MOVES = {
+            punch:   { name: '拳擊', dmg: 8,  type: 'high', duration: 14, rangeW: 55, rangeH: 30, offsetY: 25,  sfx: 'hit_punch' },
+            kick:    { name: '踢擊', dmg: 14, type: 'high', duration: 20, rangeW: 85, rangeH: 34, offsetY: 50,  sfx: 'hit_kick' },
+            upper:   { name: '上鉤', dmg: 18, type: 'high', duration: 24, rangeW: 58, rangeH: 95, offsetY: -20, sfx: 'hit_upper' },
+            lowkick: { name: '下踢', dmg: 10, type: 'low',  duration: 18, rangeW: 78, rangeH: 30, offsetY: 115, sfx: 'hit_low' }
+        };
+
+        // === 畫布與系統變數 ===
         const canvas = document.getElementById('gameCanvas');
         const ctx = canvas.getContext('2d');
         const bgm = document.getElementById('bgm');
-        
+        let floorY = 0;
+        let hitstop = 0;
+        let screenFlash = 0;
+        let blackFlashActive = 0;
+        let gameOver = false;
+        let floatingTexts = [];
+
         function resize() {
             canvas.width = window.innerWidth;
             canvas.height = window.innerHeight;
+            floorY = canvas.height - 90;
         }
         window.addEventListener('resize', resize);
         resize();
 
-        // 開始按鈕事件
-        document.getElementById('startBtn').addEventListener('click', () => {
-            document.getElementById('startScreen').style.display = 'none';
-            document.getElementById('uiLayer').style.display = 'block';
-            bgm.volume = 0.5;
-            bgm.play();
-            audioCtx.resume();
-            gameLoop();
-        });
+        function spawnText(text, x, y, color, size = 22) {
+            floatingTexts.push({ text, x, y, color, size, life: 40 });
+        }
 
         // === 輸入狀態 ===
         const input = { left: false, right: false, up: false, down: false, guard: false };
         
         function bindBtn(id, key) {
             const btn = document.getElementById(id);
-            btn.addEventListener('touchstart', (e) => { e.preventDefault(); input[key] = true; });
-            btn.addEventListener('touchend', (e) => { e.preventDefault(); input[key] = false; });
-            btn.addEventListener('mousedown', (e) => { e.preventDefault(); input[key] = true; });
-            btn.addEventListener('mouseup', (e) => { e.preventDefault(); input[key] = false; });
-            btn.addEventListener('mouseleave', (e) => { e.preventDefault(); input[key] = false; });
+            const onDown = (e) => {
+                e.preventDefault();
+                if (!input[key] && key === 'guard') p1.justGuardTimer = 10; // 約 0.16 秒完美格擋窗口
+                input[key] = true;
+            };
+            const onUp = (e) => { e.preventDefault(); input[key] = false; };
+            btn.addEventListener('touchstart', onDown);
+            btn.addEventListener('touchend', onUp);
+            btn.addEventListener('mousedown', onDown);
+            btn.addEventListener('mouseup', onUp);
+            btn.addEventListener('mouseleave', onUp);
         }
         bindBtn('btnLeft', 'left'); bindBtn('btnRight', 'right');
         bindBtn('btnUp', 'up'); bindBtn('btnDown', 'down'); bindBtn('btnGuard', 'guard');
 
-        // 攻擊按鈕事件 (僅測試音效與動作狀態)
-        ['btnPunch', 'btnKick', 'btnUpper', 'btnLowKick'].forEach(id => {
-            document.getElementById(id).addEventListener('touchstart', (e) => { 
-                e.preventDefault(); 
-                p1.attack(); 
-            });
-            document.getElementById(id).addEventListener('mousedown', (e) => { 
-                e.preventDefault(); 
-                p1.attack(); 
-            });
+        // 4 顆攻擊鍵綁定（支援黑閃二段觸發）
+        const attackMap = { btnPunch: 'punch', btnKick: 'kick', btnUpper: 'upper', btnLowKick: 'lowkick' };
+        Object.entries(attackMap).forEach(([id, moveKey]) => {
+            const handler = (e) => {
+                e.preventDefault();
+                if (gameOver) return;
+                // 若正處於命中閃白 0.15 秒窗口內，再按一次即觸發黑閃！
+                if (p1.blackFlashWindow > 0 && p1.lastHitMove === moveKey && !p1.blackFlashUsed) {
+                    triggerBlackFlash(p1, p2, moveKey);
+                } else {
+                    p1.startAttack(moveKey);
+                }
+            };
+            document.getElementById(id).addEventListener('touchstart', handler);
+            document.getElementById(id).addEventListener('mousedown', handler);
         });
 
-        // === 實體設定 ===
-        const floorY = canvas.height - 100;
+        // 觸發黑閃 (2.5 倍傷害)
+        function triggerBlackFlash(attacker, defender, moveKey) {
+            attacker.blackFlashUsed = true;
+            attacker.blackFlashWindow = 0;
+            const move = MOVES[moveKey];
+            const extraDmg = Math.round(move.dmg * 1.5); // 命中時已扣 1x，再補扣 1.5x = 總共 2.5x！
+            defender.hp = Math.max(0, defender.hp - extraDmg);
+            defender.stunTimer = 20;
+            hitstop = 10;
+            blackFlashActive = 14;
+            playSFX('black_flash');
+            spawnText(`黑閃! -${Math.round(move.dmg * 2.5)}`, defender.x + defender.width / 2, defender.y - 20, '#ff2e63', 32);
+            updateHUD();
+            checkGameOver();
+        }
 
+        // === 角色類別 ===
         class Player {
             constructor(x, color, isAI) {
+                this.startX = x;
                 this.x = x;
                 this.y = floorY - 150;
                 this.width = 60;
@@ -165,24 +251,72 @@
                 this.color = color;
                 this.vx = 0;
                 this.vy = 0;
+                this.facing = isAI ? -1 : 1;
                 this.isGrounded = false;
                 this.isAI = isAI;
-                this.state = 'idle'; // idle, block, attack, crouch
+                this.state = 'idle'; // idle, block, attack, crouch, stun
+                this.currentMove = null;
                 this.attackTimer = 0;
-                this.hp = 500; // 高血量拉鋸設定
+                this.hasHit = false;
+                this.stunTimer = 0;
+                this.justGuardTimer = 0;
+                this.blackFlashWindow = 0;
+                this.blackFlashUsed = false;
+                this.lastHitMove = null;
+                this.maxHp = 500;
+                this.hp = 500;
             }
 
-            attack() {
-                if (this.state !== 'attack' && this.state !== 'block') {
-                    this.state = 'attack';
-                    this.attackTimer = 15; // 攻擊持續幀數
-                    playSFX('punch');
+            reset() {
+                this.x = this.startX;
+                this.y = floorY - 150;
+                this.vx = 0; this.vy = 0;
+                this.state = 'idle';
+                this.currentMove = null;
+                this.attackTimer = 0;
+                this.stunTimer = 0;
+                this.blackFlashWindow = 0;
+                this.hp = this.maxHp;
+            }
+
+            startAttack(moveKey) {
+                if (this.state === 'attack' || this.state === 'stun' || this.state === 'block') return;
+                this.state = 'attack';
+                this.currentMove = moveKey;
+                this.attackTimer = MOVES[moveKey].duration;
+                this.hasHit = false;
+                this.blackFlashUsed = false;
+                playSFX('whiff');
+            }
+
+            getHitbox() {
+                if (this.state !== 'attack' || !this.currentMove) return null;
+                const m = MOVES[this.currentMove];
+                const hx = this.facing === 1 ? this.x + this.width : this.x - m.rangeW;
+                return { x: hx, y: this.y + m.offsetY, w: m.rangeW, h: m.rangeH };
+            }
+
+            getHurtbox() {
+                const isCrouch = this.state === 'crouch';
+                return {
+                    x: this.x,
+                    y: isCrouch ? this.y + 50 : this.y,
+                    w: this.width,
+                    h: isCrouch ? this.height - 50 : this.height
+                };
+            }
+
+            update(opponent) {
+                if (this.justGuardTimer > 0) this.justGuardTimer--;
+                if (this.blackFlashWindow > 0) this.blackFlashWindow--;
+
+                // 自動面向對手
+                if (this.state !== 'attack' && this.state !== 'stun') {
+                    this.facing = opponent.x >= this.x ? 1 : -1;
                 }
-            }
 
-            update() {
-                // 物理重力
-                this.vy += 1.5; 
+                // 重力
+                this.vy += 1.5;
                 this.y += this.vy;
                 if (this.y + this.height >= floorY) {
                     this.y = floorY - this.height;
@@ -190,102 +324,237 @@
                     this.isGrounded = true;
                 }
 
-                // 玩家控制
-                if (!this.isAI) {
+                // 硬直狀態
+                if (this.stunTimer > 0) {
+                    this.stunTimer--;
+                    this.state = 'stun';
+                    this.vx *= 0.85;
+                    if (this.stunTimer <= 0) this.state = 'idle';
+                } else if (!this.isAI) {
+                    // 玩家輸入
                     if (this.state !== 'attack') {
                         if (input.guard) {
                             this.state = 'block';
                             this.vx = 0;
-                            if (Math.random() < 0.05) playSFX('guard'); // 測試用防禦音效頻率
                         } else if (input.down) {
                             this.state = 'crouch';
                             this.vx = 0;
                         } else {
                             this.state = 'idle';
-                            if (input.left) this.vx = -5;
-                            else if (input.right) this.vx = 5;
+                            if (input.left) this.vx = -5.5;
+                            else if (input.right) this.vx = 5.5;
                             else this.vx = 0;
 
                             if (input.up && this.isGrounded) {
-                                this.vy = -20;
+                                this.vy = -21;
                                 this.isGrounded = false;
                             }
                         }
                     }
+                } else {
+                    // 簡單測試用 AI：慢慢靠近並偶爾防禦或出拳
+                    if (this.state !== 'attack') {
+                        const dist = Math.abs(opponent.x - this.x);
+                        if (dist > 110) {
+                            this.state = 'idle';
+                            this.vx = this.facing * 2.5;
+                        } else {
+                            this.vx = 0;
+                            if (opponent.state === 'attack' && Math.random() < 0.06) {
+                                this.state = 'block';
+                            } else if (Math.random() < 0.015) {
+                                this.startAttack('punch');
+                            } else {
+                                this.state = 'idle';
+                            }
+                        }
+                    }
                 }
-                
-                // 攻擊計時器
+
+                // 攻擊計時器與命中檢測
                 if (this.state === 'attack') {
                     this.vx = 0;
                     this.attackTimer--;
-                    if (this.attackTimer <= 0) this.state = 'idle';
+                    if (!this.hasHit && this.attackTimer < MOVES[this.currentMove].duration - 2) {
+                        checkHit(this, opponent);
+                    }
+                    if (this.attackTimer <= 0) {
+                        this.state = 'idle';
+                        this.currentMove = null;
+                    }
                 }
 
                 this.x += this.vx;
-                
-                // 邊界限制
                 if (this.x < 0) this.x = 0;
                 if (this.x + this.width > canvas.width) this.x = canvas.width - this.width;
             }
 
             draw() {
-                ctx.fillStyle = this.color;
-                
-                let drawY = this.y;
-                let drawH = this.height;
-                
-                if (this.state === 'crouch') {
-                    drawY += 50;
-                    drawH -= 50;
-                }
-                
-                // 畫本體
-                ctx.fillRect(this.x, drawY, this.width, drawH);
-                
-                // 畫狀態特效 (防禦藍框 / 攻擊紅框)
+                const hurt = this.getHurtbox();
+                // 命中閃白提示（黑閃 0.15 秒窗口）
+                ctx.fillStyle = this.blackFlashWindow > 0 ? '#ffffff' : this.color;
+                ctx.fillRect(hurt.x, hurt.y, hurt.w, hurt.h);
+
+                // 畫眼睛方向
+                ctx.fillStyle = '#fff';
+                const eyeX = this.facing === 1 ? hurt.x + hurt.w - 18 : hurt.x + 8;
+                ctx.fillRect(eyeX, hurt.y + 18, 10, 10);
+
+                // 防禦護盾框
                 if (this.state === 'block') {
-                    ctx.strokeStyle = '#3498db';
+                    ctx.strokeStyle = this.justGuardTimer > 0 ? '#f1c40f' : '#3498db';
                     ctx.lineWidth = 5;
-                    ctx.strokeRect(this.x - 5, drawY - 5, this.width + 10, drawH + 10);
-                } else if (this.state === 'attack') {
-                    ctx.fillStyle = '#e74c3c';
-                    // 簡單的攻擊判定方塊
-                    ctx.fillRect(this.x + (this.isAI ? -40 : this.width), drawY + 20, 40, 30);
+                    ctx.strokeRect(hurt.x - 5, hurt.y - 5, hurt.w + 10, hurt.h + 10);
+                }
+
+                // 攻擊判定框 (Hitbox)
+                if (this.state === 'attack') {
+                    const hb = this.getHitbox();
+                    if (hb) {
+                        ctx.fillStyle = MOVES[this.currentMove].type === 'low' ? 'rgba(241, 196, 15, 0.85)' : 'rgba(231, 76, 60, 0.85)';
+                        ctx.fillRect(hb.x, hb.y, hb.w, hb.h);
+                    }
                 }
             }
         }
 
-        const p1 = new Player(200, '#3498db', false); // 玩家 (藍)
-        const p2 = new Player(600, '#e74c3c', true);  // AI (紅)
+        function rectsOverlap(a, b) {
+            return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+        }
 
-        // 繪製背景與地板
+        function checkHit(attacker, defender) {
+            const hb = attacker.getHitbox();
+            const hurt = defender.getHurtbox();
+            if (!hb || !rectsOverlap(hb, hurt)) return;
+
+            attacker.hasHit = true;
+            const move = MOVES[attacker.currentMove];
+
+            // 檢查高低段防禦
+            const isBlockingHigh = defender.state === 'block' && !input.down;
+            const isBlockingLow = defender.state === 'block' && (defender.isAI ? true : input.down);
+            const blocked = (move.type === 'high' && (defender.state === 'block')) || (move.type === 'low' && isBlockingLow);
+
+            if (blocked) {
+                if (defender.justGuardTimer > 0) {
+                    // 完美格擋！
+                    playSFX('just_guard');
+                    attacker.stunTimer = 24;
+                    hitstop = 6;
+                    spawnText('完美格擋!', defender.x + defender.width / 2, defender.y - 10, '#f1c40f', 24);
+                } else {
+                    // 普通防禦 0 傷害
+                    playSFX('guard');
+                    spawnText('BLOCK', defender.x + defender.width / 2, defender.y - 10, '#3498db', 18);
+                }
+                return;
+            }
+
+            // 實際命中扣血
+            defender.hp = Math.max(0, defender.hp - move.dmg);
+            defender.stunTimer = 14;
+            defender.vx = attacker.facing * 6;
+            hitstop = 3;
+            screenFlash = 2;
+            playSFX(move.sfx);
+
+            // 開啟 0.15 秒（約 9 幀）閃白黑閃確認窗口
+            if (!attacker.isAI) {
+                attacker.blackFlashWindow = 9;
+                attacker.lastHitMove = attacker.currentMove;
+            }
+
+            spawnText(`-${move.dmg}`, defender.x + defender.width / 2, defender.y, '#fff', 22);
+            updateHUD();
+            checkGameOver();
+        }
+
+        function updateHUD() {
+            document.getElementById('p1-hp').style.width = `${(p1.hp / p1.maxHp) * 100}%`;
+            document.getElementById('p2-hp').style.width = `${(p2.hp / p2.maxHp) * 100}%`;
+            document.getElementById('p1-hp-text').innerText = `${p1.hp} / ${p1.maxHp}`;
+            document.getElementById('p2-hp-text').innerText = `${p2.hp} / ${p2.maxHp}`;
+        }
+
+        function checkGameOver() {
+            if (p1.hp <= 0 || p2.hp <= 0) {
+                gameOver = true;
+                const banner = document.getElementById('banner');
+                const text = document.getElementById('bannerText');
+                const btn = document.getElementById('restartBtn');
+                text.innerText = p2.hp <= 0 ? 'K.O. - YOU WIN!' : 'K.O. - YOU LOSE';
+                banner.style.display = 'block';
+                btn.style.display = 'inline-block';
+            }
+        }
+
+        document.getElementById('restartBtn').addEventListener('click', () => {
+            p1.reset(); p2.reset();
+            gameOver = false;
+            floatingTexts = [];
+            document.getElementById('banner').style.display = 'none';
+            document.getElementById('restartBtn').style.display = 'none';
+            updateHUD();
+        });
+
+        const p1 = new Player(180, '#3498db', false);
+        const p2 = new Player(Math.min(window.innerWidth - 260, 580), '#e74c3c', true);
+
+        document.getElementById('startBtn').addEventListener('click', () => {
+            document.getElementById('startScreen').style.display = 'none';
+            document.getElementById('uiLayer').style.display = 'block';
+            bgm.volume = 0.45;
+            bgm.play().catch(() => {});
+            audioCtx.resume();
+            updateHUD();
+            gameLoop();
+        });
+
         function drawStage() {
-            ctx.fillStyle = '#1a1a1a';
+            if (blackFlashActive > 0) {
+                ctx.fillStyle = blackFlashActive % 2 === 0 ? '#000' : '#4a000f';
+                blackFlashActive--;
+            } else if (screenFlash > 0) {
+                ctx.fillStyle = '#444';
+                screenFlash--;
+            } else {
+                ctx.fillStyle = '#1a1a1a';
+            }
             ctx.fillRect(0, 0, canvas.width, canvas.height);
-            
-            // 網格線 (像素風場景佔位)
+
             ctx.strokeStyle = '#333';
             ctx.lineWidth = 2;
-            for(let i=0; i<canvas.width; i+=50) { ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, canvas.height); ctx.stroke(); }
-            
-            // 地板
+            for (let i = 0; i < canvas.width; i += 50) {
+                ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, canvas.height); ctx.stroke();
+            }
             ctx.fillStyle = '#444';
             ctx.fillRect(0, floorY, canvas.width, canvas.height - floorY);
             ctx.fillStyle = '#666';
             ctx.fillRect(0, floorY, canvas.width, 5);
         }
 
-        // 遊戲迴圈
         function gameLoop() {
-            ctx.clearRect(0, 0, canvas.width, canvas.height);
-            
+            if (hitstop > 0) {
+                hitstop--;
+            } else if (!gameOver) {
+                p1.update(p2);
+                p2.update(p1);
+            }
+
             drawStage();
-            
-            p1.update();
-            p2.update();
-            
             p1.draw();
             p2.draw();
+
+            // 浮動傷害/狀態文字
+            floatingTexts = floatingTexts.filter(t => t.life > 0);
+            floatingTexts.forEach(t => {
+                ctx.fillStyle = t.color;
+                ctx.font = `bold ${t.size}px 'Courier New'`;
+                ctx.textAlign = 'center';
+                ctx.fillText(t.text, t.x, t.y);
+                t.y -= 1.2;
+                t.life--;
+            });
 
             requestAnimationFrame(gameLoop);
         }
