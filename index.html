@@ -3,64 +3,79 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>塔防與進攻大對決: 終極優化版</title>
+<title>塔防與進攻大對決</title>
 <style>
-    /* 核心 UI 與玻璃擬態最佳化 */
-    :root { --p: #6b21a8; --s: #0f172a; --a: #38bdf8; }
-    * { box-sizing: border-box; touch-action: manipulation; user-select: none; font-family: system-ui, sans-serif; }
-    body, html { margin: 0; padding: 0; width: 100vw; height: 100dvh; overflow: hidden; background: #111; color: white; }
+    /* === 視覺核心與響應式設定 === */
+    :root { 
+        --c-bg: #0f172a; --c-glass: rgba(15, 23, 42, 0.65);
+        --c-primary: #38bdf8; --c-accent: #c084fc; 
+    }
+    * { box-sizing: border-box; touch-action: manipulation; user-select: none; font-family: 'Segoe UI', system-ui, sans-serif; margin: 0; padding: 0; }
+    body, html { width: 100vw; height: 100dvh; overflow: hidden; background: #000; color: white; }
     
-    /* 遊戲畫布與全螢幕覆蓋 */
-    canvas { display: block; width: 100%; height: 100%; }
-    .overlay { position: absolute; inset: 0; pointer-events: none; z-index: 10; display: flex; flex-direction: column; justify-content: space-between; padding: 10px; }
-    .screen { position: absolute; inset: 0; background: rgba(15,23,42,0.85); backdrop-filter: blur(8px); z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: center; transition: opacity 0.3s ease; pointer-events: auto; }
+    /* 遊戲畫布 */
+    canvas { display: block; width: 100%; height: 100%; position: absolute; top: 0; left: 0; z-index: 1; }
+    
+    /* === UI 覆蓋層 (玻璃擬態) === */
+    .ui-layer { position: absolute; inset: 0; z-index: 10; display: flex; flex-direction: column; justify-content: space-between; padding: 15px; pointer-events: none; }
+    
+    .btn { background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); padding: 12px 24px; color: white; border-radius: 12px; cursor: pointer; font-size: 16px; font-weight: bold; backdrop-filter: blur(10px); transition: all 0.2s; pointer-events: auto; text-shadow: 0 1px 2px rgba(0,0,0,0.8); }
+    .btn:active { transform: scale(0.95); background: rgba(255,255,255,0.25); }
+    .btn.active { box-shadow: 0 0 15px var(--c-primary); border-color: var(--c-primary); background: rgba(56, 189, 248, 0.2); }
+    
+    /* 頂部列 */
+    .top-bar { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+    .hud-box { background: var(--c-glass); padding: 12px 24px; border-radius: 20px; font-size: 20px; font-weight: bold; border: 1px solid rgba(255,255,255,0.15); backdrop-filter: blur(10px); pointer-events: auto; box-shadow: 0 4px 6px rgba(0,0,0,0.3); }
+    .skin-selector { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+    
+    /* 底部操作列 */
+    .bottom-bar { display: flex; flex-direction: column; align-items: center; gap: 12px; pointer-events: auto; }
+    .ult-bar { display: flex; gap: 15px; }
+    .deploy-bar { display: flex; gap: 10px; background: var(--c-glass); padding: 12px; border-radius: 16px; border: 1px solid rgba(255,255,255,0.1); backdrop-filter: blur(10px); }
+    .slot { width: 70px; height: 70px; border-radius: 10px; border: 2px solid rgba(255,255,255,0.3); position: relative; cursor: pointer; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; font-size: 14px; background: rgba(255,255,255,0.05); overflow: hidden; font-weight: bold; transition: transform 0.1s; }
+    .slot:active { transform: scale(0.9); }
+    .slot .cd-mask { position: absolute; inset: 0; background: rgba(0,0,0,0.7); transform-origin: bottom; transform: scaleY(0); transition: transform 0.1s linear; }
+    
+    /* === 主選單與載入畫面 === */
+    .screen { position: absolute; inset: 0; background: radial-gradient(circle at center, #1e293b, #020617); z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: center; transition: opacity 0.4s ease; pointer-events: auto; }
+    .screen::before { content: ""; position: absolute; inset: 0; background: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><circle cx="50" cy="50" r="2" fill="rgba(255,255,255,0.1)"/></svg>') repeat; opacity: 0.5; }
     .hidden { opacity: 0 !important; pointer-events: none !important; }
     
-    /* 按鈕與面板共用樣式 */
-    .btn { background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); padding: 12px 24px; color: white; border-radius: 8px; cursor: pointer; font-size: 16px; font-weight: bold; backdrop-filter: blur(4px); transition: all 0.2s; text-shadow: 0 1px 2px rgba(0,0,0,0.5); }
-    .btn:active { transform: scale(0.95); background: rgba(255,255,255,0.2); }
-    .btn.active { box-shadow: 0 0 15px var(--a); border-color: var(--a); }
+    .title-text { font-size: 4rem; font-weight: 900; background: linear-gradient(to right, #38bdf8, #c084fc, #ec4899); -webkit-background-clip: text; color: transparent; text-shadow: 0 10px 20px rgba(0,0,0,0.5); margin-bottom: 10px; text-align: center; }
+    .menu-btns { display: flex; gap: 20px; margin-top: 40px; flex-wrap: wrap; justify-content: center; z-index: 2; }
+    .menu-btns .btn { padding: 18px 36px; font-size: 22px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.2); box-shadow: 0 8px 32px rgba(0,0,0,0.3); }
     
-    /* 頂部資訊列與皮膚切換 */
-    .top-bar { display: flex; justify-content: space-between; pointer-events: auto; gap: 10px; }
-    .hud-box { background: rgba(0,0,0,0.5); padding: 10px 20px; border-radius: 20px; font-size: 18px; font-weight: bold; display: flex; align-items: center; border: 1px solid rgba(255,255,255,0.1); }
-    .skin-selector { display: flex; gap: 5px; }
+    /* === 隊伍編成系統 === */
+    #builder-screen { background: rgba(15,23,42,0.95); backdrop-filter: blur(15px); }
+    .builder-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 15px; margin: 20px 0; max-height: 50vh; overflow-y: auto; padding: 10px; z-index: 2; }
+    .builder-slot { width: 85px; height: 110px; border: 2px dashed rgba(255,255,255,0.3); border-radius: 12px; display: flex; flex-direction: column; justify-content: center; align-items: center; cursor: pointer; transition: all 0.2s; background: rgba(0,0,0,0.3); position: relative; }
+    .builder-slot.selected { border-style: solid; border-color: #facc15; box-shadow: 0 0 20px rgba(250,204,21,0.6); animation: pulse 1s infinite; transform: translateY(-5px); }
+    @keyframes pulse { 0%, 100% { box-shadow: 0 0 10px rgba(250,204,21,0.4); } 50% { box-shadow: 0 0 25px rgba(250,204,21,0.8); } }
     
-    /* 底部操作列 (隊伍與大絕) */
-    .bottom-bar { display: flex; flex-direction: column; align-items: center; gap: 10px; pointer-events: auto; }
-    .unit-slots { display: flex; gap: 8px; background: rgba(0,0,0,0.4); padding: 10px; border-radius: 12px; }
-    .slot { width: 60px; height: 60px; border-radius: 8px; border: 2px solid rgba(255,255,255,0.3); position: relative; cursor: pointer; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; font-size: 12px; background: rgba(255,255,255,0.05); overflow: hidden; }
-    .slot img { position: absolute; top: 5%; height: 70%; pointer-events: none; }
-    .slot .cd-mask { position: absolute; inset: 0; background: rgba(0,0,0,0.6); transform-origin: bottom; transform: scaleY(0); transition: transform 0.1s linear; }
-    .slot:active { transform: scale(0.9); }
-    
-    /* 隊伍編成面板 */
-    .builder-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; margin: 20px 0; max-height: 40vh; overflow-y: auto; padding: 10px; }
-    .builder-slot { width: 70px; height: 90px; border: 2px dashed rgba(255,255,255,0.4); border-radius: 8px; display: flex; flex-direction: column; justify-content: center; align-items: center; cursor: pointer; transition: all 0.2s; }
-    .builder-slot.selected { border-color: #facc15; box-shadow: 0 0 15px rgba(250,204,21,0.5); animation: pulse 1s infinite; }
-    @keyframes pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.05); } }
-    
-    /* 聊天室與外掛面板 */
-    #chat-panel { position: absolute; left: 0; top: 20%; width: 300px; height: 60%; background: rgba(0,0,0,0.7); backdrop-filter: blur(10px); border-radius: 0 15px 15px 0; border: 1px solid rgba(255,255,255,0.1); transform: translateX(-100%); transition: transform 0.3s; pointer-events: auto; display: flex; flex-direction: column; z-index: 40; }
+    /* === 聊天室與外掛系統 === */
+    #chat-panel { position: absolute; left: 0; top: 15%; width: 320px; height: 70%; background: var(--c-glass); backdrop-filter: blur(15px); border-radius: 0 20px 20px 0; border: 1px solid rgba(255,255,255,0.1); border-left: none; transform: translateX(-100%); transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1); display: flex; flex-direction: column; z-index: 40; pointer-events: auto; box-shadow: 5px 0 20px rgba(0,0,0,0.5); }
     #chat-panel.open { transform: translateX(0); }
-    .chat-history { flex: 1; overflow-y: auto; padding: 10px; font-size: 14px; display: flex; flex-direction: column; gap: 5px; }
-    .chat-input { display: flex; padding: 10px; border-top: 1px solid rgba(255,255,255,0.1); }
-    .chat-input input { flex: 1; background: rgba(255,255,255,0.1); border: none; color: white; padding: 8px; border-radius: 4px; outline: none; }
+    .chat-history { flex: 1; overflow-y: auto; padding: 15px; font-size: 15px; display: flex; flex-direction: column; gap: 8px; text-shadow: 0 1px 1px #000; }
+    .chat-msg { background: rgba(0,0,0,0.4); padding: 8px 12px; border-radius: 8px; border-left: 3px solid var(--c-primary); word-break: break-all; }
+    .chat-input-area { display: flex; padding: 15px; border-top: 1px solid rgba(255,255,255,0.1); background: rgba(0,0,0,0.2); }
+    .chat-input-area input { flex: 1; background: rgba(0,0,0,0.5); border: 1px solid rgba(255,255,255,0.2); color: white; padding: 12px; border-radius: 8px; outline: none; font-size: 16px; }
+    .chat-input-area input:focus { border-color: var(--c-primary); }
     
-    .mod-panel { position: absolute; right: 20px; top: 80px; width: 250px; background: rgba(0,0,0,0.8); border: 1px solid #4ade80; border-radius: 10px; padding: 15px; pointer-events: auto; display: none; z-index: 45; }
-    .mod-panel.pro { border-color: #c084fc; box-shadow: 0 0 20px rgba(192,132,252,0.4); }
-    .mod-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
-    .mod-btn { font-size: 12px; padding: 6px; }
+    .mod-panel { position: absolute; right: 20px; top: 90px; width: 280px; background: rgba(10,10,10,0.85); border: 1px solid #4ade80; border-radius: 16px; padding: 20px; pointer-events: auto; display: none; z-index: 45; backdrop-filter: blur(10px); box-shadow: 0 10px 30px rgba(74,222,128,0.2); }
+    .mod-panel.pro { border-color: #c084fc; box-shadow: 0 10px 40px rgba(192,132,252,0.4); background: linear-gradient(135deg, rgba(20,0,40,0.9), rgba(0,0,0,0.9)); }
+    .mod-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 15px; }
+    .mod-btn { font-size: 13px; padding: 10px 5px; border-radius: 8px; background: rgba(255,255,255,0.05); }
     
-    .toast { position: absolute; top: 20%; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,0.8); padding: 10px 20px; border-radius: 20px; pointer-events: none; opacity: 0; transition: opacity 0.3s; font-weight: bold; z-index: 100; border: 1px solid rgba(255,255,255,0.2); }
+    .toast { position: absolute; top: 15%; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,0.85); padding: 12px 24px; border-radius: 30px; pointer-events: none; opacity: 0; transition: opacity 0.3s; font-weight: bold; z-index: 100; border: 1px solid rgba(255,255,255,0.2); font-size: 18px; box-shadow: 0 4px 12px rgba(0,0,0,0.5); }
 </style>
 </head>
 <body>
 
+<!-- 遊戲渲染層 -->
 <canvas id="gameCanvas"></canvas>
 
-<!-- 遊戲 UI 覆蓋層 -->
-<div class="overlay hidden" id="game-ui">
+<!-- 遊戲主 UI -->
+<div class="ui-layer hidden" id="game-ui">
     <div class="top-bar">
         <div class="hud-box">💰 <span id="gold-display">500</span></div>
         <div class="skin-selector">
@@ -69,201 +84,220 @@
             <button class="btn" onclick="Game.setSkin(2)">甜點</button>
             <button class="btn" onclick="Game.setSkin(3)">火山</button>
         </div>
-        <button class="btn" id="btn-chat" onclick="Chat.toggle()">💬 聊天</button>
+        <button class="btn" style="border-radius: 20px;" onclick="Chat.toggle()">💬 聊天</button>
     </div>
     
     <!-- 聊天室 -->
     <div id="chat-panel">
-        <div class="chat-history" id="chat-history"></div>
-        <div class="chat-input">
-            <input type="text" id="chat-input" placeholder="輸入訊息或代碼..." autocomplete="off">
-            <button class="btn" style="padding:8px;" onclick="Chat.send()">發送</button>
+        <div style="padding: 15px; font-weight: bold; border-bottom: 1px solid rgba(255,255,255,0.1); display: flex; justify-content: space-between;">
+            <span>戰場通訊</span>
+            <span style="cursor:pointer; color:#aaa;" onclick="Chat.toggle()">✕</span>
+        </div>
+        <div class="chat-history" id="chat-history">
+            <div class="chat-msg" style="border-color:#fbbf24; color:#fbbf24;">系統: 歡迎來到戰場！按 C 鍵可快速開關聊天室。</div>
+        </div>
+        <div class="chat-input-area">
+            <input type="text" id="chat-input" placeholder="輸入訊息或密碼..." autocomplete="off">
+            <button class="btn" style="padding:10px 15px; margin-left:10px;" onclick="Chat.send()">發送</button>
         </div>
     </div>
     
     <!-- 外掛面板 -->
     <div class="mod-panel" id="mod-panel">
-        <h4 id="mod-title" style="margin:0 0 10px 0; text-align:center; color:#4ade80;">🛠️ 外掛面板</h4>
+        <h3 id="mod-title" style="margin:0; text-align:center; color:#4ade80; text-shadow: 0 0 10px rgba(74,222,128,0.5);">🛠️ 外掛面板</h3>
         <div class="mod-grid" id="mod-grid">
-            <button class="btn mod-btn" onclick="Cheats.addGold()">+10000 💰</button>
+            <button class="btn mod-btn" onclick="Cheats.addGold(1000)">+1000 💰</button>
+            <button class="btn mod-btn" onclick="Cheats.addGold(10000)">+10000 💰</button>
             <button class="btn mod-btn" onclick="Cheats.toggleCD()">零冷卻</button>
-            <button class="btn mod-btn" onclick="Cheats.healBase()">基地補血</button>
             <button class="btn mod-btn" onclick="Cheats.spawnAll()">全軍出擊</button>
+            <button class="btn mod-btn" onclick="Cheats.healBase()">基地補滿</button>
+            <button class="btn mod-btn" onclick="Cheats.godMode()">單位無敵</button>
         </div>
     </div>
 
     <!-- 底部編隊與大絕 -->
     <div class="bottom-bar">
-        <div style="display:flex; gap:10px;">
-            <button class="btn" style="background:rgba(220,38,38,0.3); border-color:#ef4444;" onclick="Game.useUltimate(0)">🔥 全軍狂暴</button>
-            <button class="btn" style="background:rgba(147,51,234,0.3); border-color:#a855f7;" onclick="Game.useUltimate(1)">☄️ 隕石轟炸</button>
+        <div class="ult-bar">
+            <button class="btn" style="background:rgba(220,38,38,0.3); border-color:#ef4444; padding: 15px 30px;" onclick="Game.useUltimate(0)">🔥 全軍狂暴</button>
+            <button class="btn" style="background:rgba(147,51,234,0.3); border-color:#a855f7; padding: 15px 30px;" onclick="Game.useUltimate(1)">☄️ 隕石轟炸</button>
         </div>
-        <div class="unit-slots" id="deploy-slots"></div>
-        <div style="font-size:12px; color:rgba(255,255,255,0.5);">點擊戰場空地可建造 / 升級防禦塔</div>
+        <div class="deploy-bar" id="deploy-slots">
+            <!-- 動態生成 6 個欄位 -->
+        </div>
+        <div style="font-size:14px; color:rgba(255,255,255,0.7); font-weight:bold; text-shadow: 0 1px 2px #000;">【提示】點擊戰場空地可建造防禦塔，快捷鍵: 1~6 派兵，A/S 大絕</div>
     </div>
 </div>
 
-<!-- 載入與主選單 -->
+<!-- 主選單 -->
 <div class="screen" id="menu-screen">
-    <h1 style="font-size: 3rem; background: linear-gradient(to right, #38bdf8, #c084fc); -webkit-background-clip: text; color: transparent; text-shadow: 0 4px 10px rgba(0,0,0,0.5);">塔防與進攻大對決</h1>
-    <p>2.5D 雙向攻守塔防 - 終極完全版</p>
-    <div style="display:flex; gap:15px; margin-top:30px;">
-        <button class="btn" style="padding:15px 30px; font-size:20px;" onclick="Menu.start(1)">單機 VS AI</button>
-        <button class="btn" style="padding:15px 30px; font-size:20px;" onclick="Menu.start(2)">本機雙人</button>
-        <button class="btn" style="padding:15px 30px; font-size:20px;" onclick="Menu.openBuilder()">隊伍編成 (6/12)</button>
+    <div class="title-text">塔防與進攻大對決</div>
+    <div style="font-size: 22px; color: #cbd5e1; margin-bottom: 20px;">2.5D 雙向攻守塔防 · 終極版</div>
+    <div class="menu-btns">
+        <button class="btn" onclick="Menu.start(1)">👤 單機 VS AI</button>
+        <button class="btn" onclick="Menu.start(2)">👥 本機雙人 (P1/P2)</button>
+        <button class="btn" onclick="alert('線上房間聯機模組正在連接伺服器中... (Mock)')">🌐 線上聯機</button>
+        <button class="btn" style="border-color:#facc15; color:#facc15;" onclick="Menu.openBuilder()">⚔️ 隊伍編成 (6/12)</button>
     </div>
 </div>
 
 <!-- 隊伍編成面板 -->
 <div class="screen hidden" id="builder-screen">
-    <h2>隊伍編成 (點選替換或交換)</h2>
-    <div style="display:flex; gap:10px; margin-bottom:10px;" id="builder-active-slots"></div>
-    <div style="text-align:center; color:#fbbf24; height:20px;" id="builder-hint">請點選上方出戰欄位或下方候補角色</div>
+    <h2 style="font-size: 32px; margin-bottom: 10px;">隊伍編成</h2>
+    <p style="color:#aaa; margin-bottom: 20px;">點選上方欄位與下方角色進行替換，或點選兩個上方欄位交換順序</p>
+    
+    <!-- 出戰區 -->
+    <div style="display:flex; gap:15px; margin-bottom:20px;" id="builder-active-slots"></div>
+    
+    <div style="background:rgba(250,204,21,0.2); padding:10px 20px; border-radius:20px; color:#fbbf24; font-weight:bold;" id="builder-hint">請點選上方出戰欄位或下方候補角色</div>
+    
+    <!-- 角色池 -->
     <div class="builder-grid" id="builder-pool"></div>
-    <button class="btn" style="margin-top:20px; padding:10px 40px;" onclick="Menu.closeBuilder()">完成</button>
+    
+    <button class="btn" style="margin-top:30px; padding:15px 60px; font-size:20px; background:var(--c-primary);" onclick="Menu.closeBuilder()">確認完成</button>
 </div>
 
+<!-- 系統提示 -->
 <div class="toast" id="sys-toast"></div>
 
 <script>
-/** 
- * 遊戲引擎核心 (Optimized)
- * 整合效能快取、物件池與狀態機管理
+/**
+ * 遊戲設定與資料庫
+ * 12 種兵種 (含特殊屬性) + 4 套皮膚色票
  */
 const CONFIG = {
     units: [
-        {id: 0, name: '先鋒', cost: 30, hp: 120, atk: 15, rng: 30, spd: 1.5, cd: 2, type: 'melee', color: '#3b82f6'},
-        {id: 1, name: '射手', cost: 50, hp: 80, atk: 25, rng: 180, spd: 1.2, cd: 3, type: 'ranged', color: '#22c55e'},
-        {id: 2, name: '重甲', cost: 90, hp: 350, atk: 20, rng: 40, spd: 0.8, cd: 6, type: 'tank', color: '#64748b'},
-        {id: 3, name: '攻城', cost: 120, hp: 200, atk: 50, rng: 40, spd: 0.9, cd: 8, type: 'siege', color: '#eab308'}, // 對塔 dmg x2.5
-        {id: 4, name: '飛行', cost: 80, hp: 90, atk: 20, rng: 40, spd: 2.0, cd: 5, type: 'air', color: '#06b6d4'}, // 空中單位
-        {id: 5, name: '治療', cost: 100, hp: 150, atk: -20, rng: 100, spd: 1.0, cd: 8, type: 'support', color: '#ec4899'},
-        {id: 6, name: '刺客', cost: 70, hp: 90, atk: 40, rng: 30, spd: 2.5, cd: 4, type: 'melee', color: '#7e22ce'},
-        {id: 7, name: '法師', cost: 130, hp: 100, atk: 45, rng: 150, spd: 1.0, cd: 6, type: 'ranged', color: '#8b5cf6'},
-        {id: 8, name: '爆破', cost: 150, hp: 1, atk: 200, rng: 30, spd: 1.8, cd: 10, type: 'suicide', color: '#ef4444'},
-        {id: 9, name: '狙擊', cost: 180, hp: 70, atk: 80, rng: 300, spd: 0.7, cd: 7, type: 'ranged', color: '#14b8a6'},
-        {id: 10, name: '護盾', cost: 110, hp: 250, atk: 10, rng: 40, spd: 1.0, cd: 6, type: 'support', color: '#f59e0b'},
-        {id: 11, name: '泰坦', cost: 300, hp: 800, atk: 100, rng: 50, spd: 0.5, cd: 15, type: 'tank', color: '#0f172a'}
+        {id: 0, name: '先鋒', cost: 30, hp: 150, atk: 15, rng: 40, spd: 80, cd: 2, type: 'melee', shape: 'square'},
+        {id: 1, name: '射手', cost: 50, hp: 80, atk: 25, rng: 200, spd: 60, cd: 3, type: 'ranged', shape: 'triangle'},
+        {id: 2, name: '重甲', cost: 90, hp: 400, atk: 20, rng: 50, spd: 40, cd: 6, type: 'melee', shape: 'shield'},
+        {id: 3, name: '攻城', cost: 120, hp: 250, atk: 60, rng: 60, spd: 45, cd: 8, type: 'siege', shape: 'tank'}, // 對塔雙倍
+        {id: 4, name: '飛行', cost: 80, hp: 100, atk: 25, rng: 50, spd: 100, cd: 5, type: 'air', shape: 'circle'}, // 不受地面阻擋
+        {id: 5, name: '治療', cost: 100, hp: 120, atk: -20, rng: 150, spd: 60, cd: 8, type: 'support', shape: 'cross'},
+        {id: 6, name: '刺客', cost: 70, hp: 100, atk: 45, rng: 40, spd: 120, cd: 4, type: 'melee', shape: 'diamond'},
+        {id: 7, name: '法師', cost: 140, hp: 90, atk: 50, rng: 180, spd: 55, cd: 6, type: 'ranged', shape: 'star'},
+        {id: 8, name: '爆破', cost: 160, hp: 10, atk: 300, rng: 40, spd: 90, cd: 10, type: 'suicide', shape: 'bomb'},
+        {id: 9, name: '狙擊', cost: 180, hp: 70, atk: 100, rng: 350, spd: 40, cd: 7, type: 'ranged', shape: 'triangle'},
+        {id: 10, name: '護盾', cost: 110, hp: 300, atk: 10, rng: 50, spd: 50, cd: 6, type: 'support', shape: 'shield'},
+        {id: 11, name: '泰坦', cost: 350, hp: 1000, atk: 80, rng: 60, spd: 30, cd: 15, type: 'melee', shape: 'tank'}
     ],
-    skins: ['奇幻', '科幻', '甜點', '火山']
+    // 4 套皮膚的基礎色調 (P1 藍系 / P2 紅系)
+    skins: [
+        { name: '奇幻', p1: '#3b82f6', p2: '#ef4444', env: '#166534', base: '#94a3b8' },
+        { name: '科幻', p1: '#06b6d4', p2: '#f43f5e', env: '#0f172a', base: '#334155' },
+        { name: '甜點', p1: '#f472b6', p2: '#fbbf24', env: '#fbcfe8', base: '#fef3c7' },
+        { name: '火山', p1: '#9333ea', p2: '#b91c1c', env: '#450a0a', base: '#1c1917' }
+    ]
 };
 
-let ctx, canvasW, canvasH;
+// 遊戲全域狀態
 const State = {
-    mode: 0, skin: 0, gold: 500, time: 0,
-    team: [0, 1, 2, 3, 4, 5], // 玩家裝備的 6 個兵種 ID
-    entities: [], particles: [], projectiles: [],
-    cds: [0,0,0,0,0,0], ultCDs: [0,0],
-    isProMode: false, mult: 1
+    mode: 0, 
+    skin: 0, 
+    gold: 500, 
+    time: 0,
+    team: [0, 1, 2, 3, 4, 5], // 當前玩家選的 6 個兵種 ID
+    cds: [0,0,0,0,0,0], 
+    ultCDs: [0,0], // [狂暴, 隕石]
+    
+    entities: [], // 場上單位、基地、塔
+    particles: [], // 特效粒子
+    
+    // 外掛狀態
+    cheatGod: false,
+    cheatMult: 1,
+    isPro: false
 };
 
-// 工具與 DOM 緩存
+// DOM 工具
 const $ = id => document.getElementById(id);
 const Toast = (msg) => {
     const t = $('sys-toast');
     t.innerText = msg;
     t.style.opacity = 1;
-    setTimeout(() => t.style.opacity = 0, 2000);
+    setTimeout(() => t.style.opacity = 0, 2500);
 };
 
-// 隊伍編成系統 (精確兩階段換位)
+// === 隊伍編成系統 (精確選取替換與交換) ===
 const Builder = {
-    selectedIdx: -1, // 0-5 (上方出戰位)
-    selectedPoolId: -1, // 0-11 (下方候補池)
-    init() {
-        this.render();
-    },
+    selSlot: -1, // 上方出戰位 (0-5)
+    selPool: -1, // 下方池 (0-11)
+    
+    init() { this.selSlot = -1; this.selPool = -1; this.render(); },
+    
     render() {
-        // 渲染出戰區 (1-6)
-        const act = $('builder-active-slots');
-        act.innerHTML = State.team.map((id, i) => `
-            <div class="builder-slot ${this.selectedIdx === i ? 'selected' : ''}" onclick="Builder.clickSlot(${i})">
-                <div style="font-size:24px; color:${CONFIG.units[id].color}">■</div>
-                <div style="font-size:12px;">${CONFIG.units[id].name}</div>
-            </div>
-        `).join('');
+        const cSkin = CONFIG.skins[State.skin];
         
-        // 渲染角色池
-        const pool = $('builder-pool');
-        pool.innerHTML = CONFIG.units.map(u => {
+        // 渲染出戰區
+        $('builder-active-slots').innerHTML = State.team.map((unitId, idx) => {
+            const u = CONFIG.units[unitId];
+            return `
+            <div class="builder-slot ${this.selSlot === idx ? 'selected' : ''}" onclick="Builder.clickSlot(${idx})">
+                <div style="position:absolute; top:5px; left:5px; background:rgba(0,0,0,0.5); padding:2px 6px; border-radius:5px; font-size:12px;">${idx+1}</div>
+                <div style="width:30px; height:30px; background:${cSkin.p1}; border-radius: ${u.type==='air'?'50%':'4px'}; margin-bottom:10px; box-shadow: 0 0 10px ${cSkin.p1};"></div>
+                <div style="font-weight:bold; font-size:16px;">${u.name}</div>
+                <div style="color:#4ade80; font-size:12px;">$${u.cost}</div>
+            </div>`;
+        }).join('');
+        
+        // 渲染候補池
+        $('builder-pool').innerHTML = CONFIG.units.map(u => {
             const inTeam = State.team.includes(u.id);
             return `
-            <div class="builder-slot ${this.selectedPoolId === u.id ? 'selected' : ''}" 
-                 style="${inTeam ? 'opacity:0.3; pointer-events:none;' : ''}"
+            <div class="builder-slot ${this.selPool === u.id ? 'selected' : ''}" 
+                 style="${inTeam ? 'opacity:0.3; filter:grayscale(1); pointer-events:none;' : ''}"
                  onclick="Builder.clickPool(${u.id})">
-                <div style="font-size:24px; color:${u.color}">■</div>
-                <div style="font-size:12px;">${u.name}</div>
-                <div style="font-size:10px; color:#aaa;">$${u.cost}</div>
+                <div style="width:30px; height:30px; background:${cSkin.p1}; border-radius: ${u.type==='air'?'50%':'4px'}; margin-bottom:10px;"></div>
+                <div style="font-weight:bold;">${u.name}</div>
+                <div style="color:#aaa; font-size:12px;">$${u.cost}</div>
             </div>`;
         }).join('');
     },
+    
     clickSlot(idx) {
-        if (this.selectedPoolId !== -1) {
-            // 從池換入出戰位
-            State.team[idx] = this.selectedPoolId;
-            this.resetSelection();
-        } else if (this.selectedIdx !== -1) {
-            // 出戰位互換
+        if (this.selPool !== -1) {
+            // 池 -> 出戰 (替換)
+            State.team[idx] = this.selPool;
+            this.success("角色替換成功！");
+        } else if (this.selSlot !== -1 && this.selSlot !== idx) {
+            // 出戰 -> 出戰 (交換順序)
             const temp = State.team[idx];
-            State.team[idx] = State.team[this.selectedIdx];
-            State.team[this.selectedIdx] = temp;
-            this.resetSelection();
+            State.team[idx] = State.team[this.selSlot];
+            State.team[this.selSlot] = temp;
+            this.success("順序交換成功！");
         } else {
-            this.selectedIdx = idx;
-            $('builder-hint').innerText = "請點選另一個位置交換，或點擊下方角色替換";
+            this.selSlot = idx;
+            $('builder-hint').innerText = "請點擊其他欄位交換，或點擊下方角色替換";
+            this.render();
         }
-        this.render();
-        Game.renderHUD();
     },
+    
     clickPool(id) {
-        if (this.selectedIdx !== -1) {
-            // 將池中角色換入已選出戰位
-            State.team[this.selectedIdx] = id;
-            this.resetSelection();
+        if (this.selSlot !== -1) {
+            // 出戰 -> 池 (替換)
+            State.team[this.selSlot] = id;
+            this.success("角色替換成功！");
         } else {
-            this.selectedPoolId = id;
-            $('builder-hint').innerText = "請點選上方出戰欄位以替換";
+            this.selPool = id;
+            $('builder-hint').innerText = "請點擊上方要被替換的出戰欄位";
+            this.render();
         }
-        this.render();
     },
-    resetSelection() {
-        this.selectedIdx = -1;
-        this.selectedPoolId = -1;
-        $('builder-hint').innerText = "替換/交換成功！";
-        setTimeout(() => $('builder-hint').innerText = "請點選上方出戰欄位或下方候補角色", 1000);
+    
+    success(msg) {
+        this.selSlot = -1; this.selPool = -1;
+        $('builder-hint').innerText = msg;
+        $('builder-hint').style.color = '#4ade80';
+        $('builder-hint').style.background = 'rgba(74,222,128,0.2)';
+        this.render();
+        Game.renderHUD(); // 同步更新遊戲主介面
+        setTimeout(() => {
+            $('builder-hint').innerText = "請點選上方出戰欄位或下方候補角色";
+            $('builder-hint').style.color = '#fbbf24';
+            $('builder-hint').style.background = 'rgba(250,204,21,0.2)';
+        }, 1500);
     }
 };
 
-// 外掛系統
-const Cheats = {
-    active: false, pro: false,
-    check(code) {
-        if (code === 'YEE123456' && !this.active) {
-            this.active = true;
-            $('mod-panel').style.display = 'block';
-            Toast("解鎖標準外掛面板");
-        } else if (code === 'YEEPRO' && !this.pro) {
-            this.active = true;
-            this.pro = true;
-            $('mod-panel').style.display = 'block';
-            $('mod-panel').classList.add('pro');
-            $('mod-title').innerHTML = "⚡ PRO 超級外掛";
-            $('mod-grid').innerHTML += `
-                <button class="btn mod-btn" onclick="Cheats.setMult(10)">攻擊 x10</button>
-                <button class="btn mod-btn" onclick="Cheats.win()">直接勝利</button>
-            `;
-            Toast("解鎖 PRO 超級外掛面板");
-        }
-    },
-    addGold() { State.gold += 10000; Game.updateGold(); },
-    toggleCD() { State.cds.fill(0); State.ultCDs.fill(0); Toast("冷卻已清空"); },
-    healBase() { /* Find base and max HP */ Toast("基地已滿血"); },
-    spawnAll() { State.team.forEach(id => GameEngine.spawn(1, id)); Toast("全軍出擊"); },
-    setMult(v) { State.mult = v; Toast(`傷害倍率 x${v}`); },
-    win() { Toast("強制勝利！"); setTimeout(() => Menu.showEnd(1), 1000); }
-};
-
-// 聊天室系統 (防鍵盤干擾)
+// === 聊天室與外掛面板 ===
 const Chat = {
     isOpen: false,
     toggle() {
@@ -277,17 +311,73 @@ const Chat = {
         const txt = inp.value.trim();
         if(!txt) return;
         
-        Cheats.check(txt.toUpperCase());
+        Cheats.checkCode(txt);
         
         const div = document.createElement('div');
-        div.innerText = `P1: ${txt}`;
+        div.className = 'chat-msg';
+        div.innerText = `玩家: ${txt}`;
         $('chat-history').appendChild(div);
-        $('chat-history').scrollTop = 10000;
+        $('chat-history').scrollTop = $('chat-history').scrollHeight;
         inp.value = '';
     }
 };
 
-// 遊戲選單與生命週期
+const Cheats = {
+    active: false,
+    checkCode(code) {
+        const c = code.toUpperCase();
+        if (c === 'YEE123456' && !this.active) {
+            this.active = true;
+            $('mod-panel').style.display = 'block';
+            Toast("解鎖標準外掛面板 🛠️");
+        } else if (c === 'YEEPRO' && !State.isPro) {
+            this.active = true; State.isPro = true;
+            $('mod-panel').style.display = 'block';
+            $('mod-panel').classList.add('pro');
+            $('mod-title').innerText = "⚡ PRO 超級外掛";
+            $('mod-title').style.color = "#c084fc";
+            $('mod-grid').innerHTML += `
+                <button class="btn mod-btn" onclick="Cheats.setMult(10)">攻擊力 x10</button>
+                <button class="btn mod-btn" onclick="Cheats.setMult(99)">秒殺模式</button>
+                <button class="btn mod-btn" onclick="Cheats.nuke()">清空敵軍</button>
+                <button class="btn mod-btn" onclick="Cheats.win()">直接勝利</button>
+            `;
+            Toast("解鎖 PRO 超級外掛面板 ⚡");
+        }
+    },
+    addGold(amt) { State.gold += amt; Game.updateGold(); },
+    toggleCD() { State.cds.fill(0); State.ultCDs.fill(0); Toast("冷卻已清空"); },
+    spawnAll() { State.team.forEach(id => Engine.spawnUnit(1, id)); Toast("全軍出擊！"); },
+    healBase() { 
+        State.entities.filter(e => e.type==='base' && e.team===1).forEach(b => b.hp = b.maxHp); 
+        Toast("基地補滿血"); 
+    },
+    godMode() { State.cheatGod = !State.cheatGod; Toast(State.cheatGod ? "無敵模式開啟" : "無敵模式關閉"); },
+    setMult(v) { State.cheatMult = v; Toast(`傷害倍率 x${v}`); },
+    nuke() { State.entities.forEach(e => { if(e.team===2 && e.type==='unit') e.hp = 0; }); Toast("敵軍已清空"); },
+    win() { Menu.showEnd(1); }
+};
+
+// 鍵盤操作鎖定 (防聊天時誤觸出兵)
+document.addEventListener('keydown', (e) => {
+    // 聊天輸入中，只允許 Enter 發送
+    if (document.activeElement.tagName === 'INPUT') {
+        if (e.key === 'Enter') Chat.send();
+        return; 
+    }
+    // 快捷鍵
+    if (e.key.toLowerCase() === 'c' || e.key === 'Enter') { e.preventDefault(); Chat.toggle(); }
+    
+    // 如果遊戲進行中且聊天室未開啟
+    if (Engine.running && !Chat.isOpen) {
+        const keyMap = {'1':0, '2':1, '3':2, '4':3, '5':4, '6':5};
+        if (keyMap[e.key] !== undefined) Engine.requestSpawn(1, State.team[keyMap[e.key]], keyMap[e.key]);
+        if (e.key.toLowerCase() === 'a') Game.useUltimate(0);
+        if (e.key.toLowerCase() === 's') Game.useUltimate(1);
+    }
+});
+
+// === UI 邏輯 ===
 const Menu = {
     start(mode) {
         State.mode = mode;
@@ -295,216 +385,358 @@ const Menu = {
         State.time = 0;
         State.entities = [];
         State.particles = [];
-        State.projectiles = [];
         State.cds.fill(0);
+        State.ultCDs.fill(0);
         
         $('menu-screen').classList.add('hidden');
         $('game-ui').classList.remove('hidden');
         
-        GameEngine.initCanvas();
-        GameEngine.startLoop();
+        Engine.init();
         Game.renderHUD();
+        Game.setSkin(State.skin); // 初始化皮膚設定
     },
-    openBuilder() {
-        $('builder-screen').classList.remove('hidden');
-        Builder.init();
-    },
-    closeBuilder() {
-        $('builder-screen').classList.add('hidden');
-    },
-    showEnd(winner) {
-        GameEngine.stopLoop();
-        alert(winner === 1 ? '藍方獲勝！' : '紅方獲勝！');
-        location.reload();
+    openBuilder() { $('builder-screen').classList.remove('hidden'); Builder.init(); },
+    closeBuilder() { $('builder-screen').classList.add('hidden'); },
+    showEnd(winnerTeam) {
+        Engine.running = false;
+        setTimeout(() => {
+            alert(winnerTeam === 1 ? '🎉 藍方 (P1) 獲勝！' : '💀 紅方 (P2) 獲勝！');
+            location.reload(); // 重置遊戲
+        }, 500);
     }
 };
 
-// UI 邏輯層
 const Game = {
     setSkin(idx) {
         State.skin = idx;
         document.querySelectorAll('.skin-selector .btn').forEach((b, i) => b.classList.toggle('active', i === idx));
-        // Force pre-render caches to update
-        Toast(`已切換為 ${CONFIG.skins[idx]} 主題`);
+        Toast(`已切換為 [${CONFIG.skins[idx].name}] 主題`);
+        this.renderHUD(); // 更新出兵面板顏色
     },
     renderHUD() {
-        const slots = $('deploy-slots');
-        slots.innerHTML = State.team.map((id, i) => {
+        const cSkin = CONFIG.skins[State.skin];
+        $('deploy-slots').innerHTML = State.team.map((id, i) => {
             const u = CONFIG.units[id];
             return `
-            <div class="slot" onclick="GameEngine.requestSpawn(1, ${id}, ${i})">
-                <div class="cd-mask" id="cd-m-${i}"></div>
-                <div style="font-size:20px; color:${u.color}; margin-bottom:5px;">■</div>
-                <div>$${u.cost}</div>
+            <div class="slot" onclick="Engine.requestSpawn(1, ${id}, ${i})">
+                <div class="cd-mask" id="cd-mask-${i}"></div>
+                <div style="position:absolute; top:2px; left:4px; font-size:10px; color:#aaa;">[${i+1}]</div>
+                <div style="width:24px; height:24px; background:${cSkin.p1}; border-radius:${u.type==='air'?'50%':'3px'}; margin-bottom:5px; box-shadow: 0 0 8px ${cSkin.p1};"></div>
+                <div style="font-size:12px;">$${u.cost}</div>
             </div>`;
         }).join('');
         this.updateGold();
     },
     updateGold() { $('gold-display').innerText = Math.floor(State.gold); },
     useUltimate(type) {
-        if(State.ultCDs[type] > 0) return;
-        State.ultCDs[type] = 60; // 60s CD
-        Toast(type === 0 ? "🔥 全軍狂暴啟動！" : "☄️ 隕石天罰！");
-        // Logic apply...
+        if(State.ultCDs[type] > 0) { Toast("大絕冷卻中！"); return; }
+        State.ultCDs[type] = 45; // 45秒 CD
+        
+        if (type === 0) {
+            Toast("🔥 全軍狂暴！攻速與移速大幅提升！");
+            State.entities.forEach(e => {
+                if(e.team === 1 && e.type === 'unit') {
+                    e.buff = 5; // 狂暴 5 秒
+                    Engine.spawnParticles(e.x, e.y, '#ef4444', 10);
+                }
+            });
+        } else {
+            Toast("☄️ 隕石轟炸！對敵方全體造成巨大傷害！");
+            State.entities.forEach(e => {
+                if(e.team === 2) {
+                    e.hp -= 300 * State.cheatMult;
+                    Engine.spawnParticles(e.x, e.y, '#f59e0b', 15);
+                }
+            });
+        }
     }
 };
 
-// 核心渲染與物理引擎 (Object Pooling & Render Cache)
-const GameEngine = {
+// === 核心渲染與物理引擎 ===
+const Engine = {
+    ctx: null, w: 0, h: 0,
     running: false, lastTime: 0,
-    initCanvas() {
+    
+    init() {
         const cvs = $('gameCanvas');
-        cvs.width = window.innerWidth * window.devicePixelRatio;
-        cvs.height = window.innerHeight * window.devicePixelRatio;
-        ctx = cvs.getContext('2d', { alpha: false }); // 優化透明度計算
-        canvasW = cvs.width; canvasH = cvs.height;
+        this.w = window.innerWidth;
+        this.h = window.innerHeight;
+        // 支援 HiDPI 視網膜螢幕
+        const dpr = window.devicePixelRatio || 1;
+        cvs.width = this.w * dpr;
+        cvs.height = this.h * dpr;
+        this.ctx = cvs.getContext('2d');
+        this.ctx.scale(dpr, dpr);
         
-        // Spawn Bases
-        State.entities.push({team:1, type:'base', hp:2000, maxHp:2000, x:100, y:canvasH - 200, w:150, h:200});
-        State.entities.push({team:2, type:'base', hp:2000, maxHp:2000, x:canvasW - 250, y:canvasH - 200, w:150, h:200});
-    },
-    requestSpawn(team, unitId, slotIdx) {
-        if (State.cds[slotIdx] > 0) { Toast("冷卻中"); return; }
-        const u = CONFIG.units[unitId];
-        if (State.gold < u.cost) { Toast("金幣不足"); return; }
+        // 產生地圖物件
+        State.entities.push({team:1, type:'base', hp:3000, maxHp:3000, x:120, y:this.h - 220});
+        State.entities.push({team:2, type:'base', hp:3000, maxHp:3000, x:this.w - 120, y:this.h - 220});
         
-        State.gold -= u.cost;
-        State.cds[slotIdx] = u.cd;
-        this.spawn(team, unitId);
-        Game.updateGold();
-    },
-    spawn(team, unitId) {
-        const u = CONFIG.units[unitId];
-        State.entities.push({
-            team, type: 'unit', ref: u,
-            hp: u.hp, maxHp: u.hp, atk: u.atk, range: u.rng, spd: team===1 ? u.spd : -u.spd,
-            x: team===1 ? 250 : canvasW - 250, y: canvasH - 120 + (Math.random()*40-20),
-            state: 'walk', cd: 0
-        });
-    },
-    startLoop() {
         this.running = true;
         this.lastTime = performance.now();
         requestAnimationFrame(this.loop.bind(this));
     },
-    stopLoop() { this.running = false; },
+    
+    requestSpawn(team, unitId, slotIdx) {
+        if (State.cds[slotIdx] > 0) return;
+        const cost = CONFIG.units[unitId].cost;
+        if (State.gold < cost) { Toast("金幣不足！"); return; }
+        
+        State.gold -= cost;
+        State.cds[slotIdx] = CONFIG.units[unitId].cd;
+        this.spawnUnit(team, unitId);
+        Game.updateGold();
+    },
+    
+    spawnUnit(team, unitId) {
+        const u = CONFIG.units[unitId];
+        const isAir = u.type === 'air';
+        State.entities.push({
+            team, type: 'unit', ref: u,
+            hp: u.hp, maxHp: u.hp,
+            x: team === 1 ? 220 : this.w - 220,
+            y: this.h - (isAir ? 250 : 130) + (Math.random()*40-20), // 錯開 Y 軸避免重疊
+            vx: team === 1 ? 1 : -1,
+            state: 'walk', atkCd: 0, buff: 0, frame: 0
+        });
+    },
+    
+    spawnParticles(x, y, color, count) {
+        for(let i=0; i<count; i++) {
+            State.particles.push({
+                x, y, vx: (Math.random()-0.5)*300, vy: (Math.random()-0.5)*300 - 100,
+                life: 1.0, color
+            });
+        }
+    },
+    
     loop(now) {
         if(!this.running) return;
-        const dt = (now - this.lastTime) / 1000;
+        const dt = Math.min((now - this.lastTime) / 1000, 0.1);
         this.lastTime = now;
-        
         this.update(dt);
         this.draw();
         requestAnimationFrame(this.loop.bind(this));
     },
+    
     update(dt) {
         State.time += dt;
-        // 資源與冷卻
-        State.gold += (10 + (State.time > 90 ? 5 : 0)) * dt;
+        
+        // 資源恢復 (90秒後加速)
+        const income = (15 + (State.time > 90 ? 15 : 0)) * dt;
+        State.gold += income;
         Game.updateGold();
         
+        // 更新冷卻 UI
         for(let i=0; i<6; i++) {
             if(State.cds[i] > 0) {
-                State.cds[i] = Math.max(0, State.cds[i] - dt);
-                const p = State.cds[i] / CONFIG.units[State.team[i]].cd;
-                const m = $(`cd-m-${i}`);
+                State.cds[i] -= dt;
+                const p = Math.max(0, State.cds[i] / CONFIG.units[State.team[i]].cd);
+                const m = $(`cd-mask-${i}`);
                 if(m) m.style.transform = `scaleY(${p})`;
             }
         }
+        for(let i=0; i<2; i++) if(State.ultCDs[i] > 0) State.ultCDs[i] -= dt;
         
-        // AI 邏輯 (簡單隨機出兵)
-        if(State.mode === 1 && Math.random() < 0.02) {
-            const rId = Math.floor(Math.random() * 4); // AI 只出前 4 種
-            this.spawn(2, rId);
+        // AI 邏輯 (簡單)
+        if (State.mode === 1 && Math.random() < 0.015 + (State.time/2000)) {
+            const pool = [0,1,2,3,4,5,6]; // AI 會出前 7 種
+            const rId = pool[Math.floor(Math.random()*pool.length)];
+            this.spawnUnit(2, rId);
         }
         
-        // 實體邏輯 (簡化的碰撞與攻擊)
+        // 實體邏輯
         State.entities.forEach(e => {
             if (e.type === 'unit') {
-                if(e.cd > 0) e.cd -= dt;
+                e.frame += dt * 10;
+                if(e.buff > 0) e.buff -= dt;
+                if(e.atkCd > 0) e.atkCd -= dt;
                 
                 // 尋找目標
                 let target = null;
-                let closest = 9999;
+                let closest = e.ref.rng + 20; // 稍微增加判定範圍
+                
                 State.entities.forEach(t => {
                     if (t.team !== e.team && t.hp > 0) {
                         const dist = Math.abs(t.x - e.x);
+                        // 近戰打不到飛行
+                        if (e.ref.type === 'melee' && t.ref && t.ref.type === 'air') return;
+                        
                         if (dist < closest) { closest = dist; target = t; }
                     }
                 });
                 
-                if (target && closest <= e.range) {
+                if (target) {
                     e.state = 'atk';
-                    if (e.cd <= 0) {
-                        target.hp -= e.atk * State.mult;
-                        e.cd = 1.0;
-                        if(target.hp <= 0) target.dead = true;
+                    if (e.atkCd <= 0) {
+                        const mult = (e.team === 1 ? State.cheatMult : 1) * (e.buff > 0 ? 1.5 : 1);
+                        const isSiege = (e.ref.type === 'siege' && target.type === 'base');
+                        target.hp -= e.ref.atk * mult * (isSiege ? 2 : 1);
+                        
+                        // 治療兵邏輯反轉
+                        if (e.ref.type === 'support') target.hp += 40; 
+                        
+                        e.atkCd = e.buff > 0 ? 0.6 : 1.2;
+                        
+                        // 特效
+                        this.spawnParticles(target.x, target.y - 20, e.team===1 ? '#38bdf8' : '#f43f5e', 3);
+                        if(e.ref.type === 'suicide') e.hp = 0; // 自爆兵
                     }
                 } else {
                     e.state = 'walk';
-                    e.x += e.spd * 60 * dt;
+                    const spdMult = e.buff > 0 ? 1.5 : 1;
+                    e.x += e.vx * e.ref.spd * spdMult * dt;
                 }
+                
+                // 無敵外掛
+                if (e.team === 1 && State.cheatGod) e.hp = e.maxHp;
             }
         });
         
-        // 清理屍體
+        // 粒子更新
+        State.particles.forEach(p => {
+            p.x += p.vx * dt;
+            p.y += p.vy * dt;
+            p.vy += 500 * dt; // 重力
+            p.life -= dt;
+        });
+        
+        // 死亡清理與結算
         State.entities = State.entities.filter(e => {
-            if(e.dead || e.hp <= 0) {
-                if(e.type === 'base') Menu.showEnd(e.team === 1 ? 2 : 1);
+            if (e.hp <= 0) {
+                this.spawnParticles(e.x, e.y, '#fff', 10);
+                if (e.type === 'base') Menu.showEnd(e.team === 1 ? 2 : 1);
                 return false;
             }
             return true;
         });
+        State.particles = State.particles.filter(p => p.life > 0);
     },
+    
     draw() {
-        // 背景繪製
-        ctx.fillStyle = '#1e293b';
-        ctx.fillRect(0, 0, canvasW, canvasH);
+        const ctx = this.ctx;
+        const cSkin = CONFIG.skins[State.skin];
         
-        // 地板
-        ctx.fillStyle = '#0f172a';
-        ctx.fillRect(0, canvasH - 100, canvasW, 100);
+        // 繪製背景 (天空漸層與地板)
+        const skyGrd = ctx.createLinearGradient(0, 0, 0, this.h);
+        skyGrd.addColorStop(0, cSkin.env);
+        skyGrd.addColorStop(1, '#000');
+        ctx.fillStyle = skyGrd;
+        ctx.fillRect(0, 0, this.w, this.h);
         
-        // 實體繪製 (2.5D Mock)
-        State.entities.forEach(e => {
+        // 戰場地板 2.5D 透視
+        ctx.fillStyle = cSkin.base;
+        ctx.beginPath();
+        ctx.moveTo(0, this.h - 150);
+        ctx.lineTo(this.w, this.h - 150);
+        ctx.lineTo(this.w, this.h);
+        ctx.lineTo(0, this.h);
+        ctx.fill();
+        
+        // 繪製網格增加細節
+        ctx.strokeStyle = 'rgba(255,255,255,0.05)';
+        ctx.lineWidth = 2;
+        for(let i=0; i<this.w; i+=100) {
+            ctx.beginPath(); ctx.moveTo(i, this.h-150); ctx.lineTo(i-50, this.h); ctx.stroke();
+        }
+        
+        // 排序 Y 軸 (呈現 2.5D 前後遮擋)
+        const sorted = [...State.entities].sort((a, b) => a.y - b.y);
+        
+        sorted.forEach(e => {
             ctx.save();
             ctx.translate(e.x, e.y);
             
-            // 陰影
+            const isP1 = e.team === 1;
+            const mainColor = isP1 ? cSkin.p1 : cSkin.p2;
+            const dir = isP1 ? 1 : -1;
+            
+            // 繪製地板陰影
             ctx.fillStyle = 'rgba(0,0,0,0.5)';
-            if(e.type === 'base') {
-                ctx.beginPath(); ctx.ellipse(e.w/2, e.h/2 + 20, e.w/2, 20, 0, 0, Math.PI*2); ctx.fill();
-                ctx.fillStyle = e.team === 1 ? '#2563eb' : '#dc2626';
-                ctx.fillRect(0, -e.h/2, e.w, e.h);
+            ctx.beginPath();
+            ctx.ellipse(0, 0, e.type==='base' ? 80 : 25, e.type==='base' ? 30 : 10, 0, 0, Math.PI*2);
+            ctx.fill();
+            
+            if (e.type === 'base') {
+                // 基地渲染 (漸層與層次)
+                const baseGrd = ctx.createLinearGradient(-50, -200, 50, 0);
+                baseGrd.addColorStop(0, mainColor);
+                baseGrd.addColorStop(1, '#111');
+                
+                ctx.fillStyle = baseGrd;
+                ctx.beginPath();
+                ctx.moveTo(-60, 0); ctx.lineTo(-40, -180); ctx.lineTo(40, -180); ctx.lineTo(60, 0);
+                ctx.fill();
+                
+                // 基地能量核心
+                ctx.fillStyle = '#fff';
+                ctx.shadowColor = mainColor;
+                ctx.shadowBlur = 20;
+                ctx.beginPath(); ctx.arc(0, -100, 20, 0, Math.PI*2); ctx.fill();
+                ctx.shadowBlur = 0; // 重置陰影
             } else {
-                ctx.beginPath(); ctx.ellipse(0, 20, 20, 8, 0, 0, Math.PI*2); ctx.fill();
-                ctx.fillStyle = e.ref.color;
-                ctx.fillRect(-15, -40, 30, 40);
+                // 單位渲染 (包含動畫)
+                let animY = 0;
+                if (e.state === 'walk') animY = Math.sin(e.frame) * 5;
+                if (e.state === 'atk') ctx.rotate(Math.sin(e.frame*2) * 0.2 * dir);
+                
+                ctx.translate(0, animY - 20);
+                
+                // 根據單位類型繪製不同形狀 (替代純色塊)
+                ctx.fillStyle = mainColor;
+                ctx.strokeStyle = '#fff';
+                ctx.lineWidth = 2;
+                
+                ctx.shadowColor = 'rgba(0,0,0,0.8)';
+                ctx.shadowOffsetY = 5;
+                
+                ctx.beginPath();
+                const s = 15;
+                if (e.ref.type === 'air') {
+                    // 飛行器
+                    ctx.arc(0, -30, 20, 0, Math.PI*2);
+                } else if (e.ref.type === 'siege') {
+                    // 攻城車
+                    ctx.rect(-25, -15, 50, 30);
+                } else if (e.ref.shape === 'triangle') {
+                    // 射手
+                    ctx.moveTo(dir*20, 0); ctx.lineTo(-dir*15, -25); ctx.lineTo(-dir*15, 25);
+                } else {
+                    // 預設方塊戰士
+                    ctx.roundRect(-15, -25, 30, 50, 8);
+                }
+                ctx.fill();
+                ctx.stroke();
+                
+                ctx.shadowOffsetY = 0;
+                
+                // 武器或特效裝飾
+                if (e.buff > 0) {
+                    ctx.strokeStyle = '#ef4444';
+                    ctx.beginPath(); ctx.arc(0, 0, 35, 0, Math.PI*2); ctx.stroke();
+                }
             }
             
-            // 血條
-            if (e.hp < e.maxHp) {
-                ctx.fillStyle = '#000'; ctx.fillRect(-20, -55, 40, 5);
-                ctx.fillStyle = '#22c55e'; ctx.fillRect(-20, -55, 40 * (e.hp/e.maxHp), 5);
-            }
+            // 血條繪製
+            ctx.translate(0, e.type === 'base' ? -220 : (e.ref.type === 'air' ? -70 : -60));
+            const barW = e.type === 'base' ? 100 : 40;
+            ctx.fillStyle = 'rgba(0,0,0,0.8)';
+            ctx.fillRect(-barW/2, 0, barW, 6);
+            ctx.fillStyle = isP1 ? '#38bdf8' : '#f43f5e';
+            ctx.fillRect(-barW/2, 0, barW * (e.hp/e.maxHp), 6);
             
             ctx.restore();
         });
+        
+        // 繪製粒子
+        State.particles.forEach(p => {
+            ctx.globalAlpha = p.life;
+            ctx.fillStyle = p.color;
+            ctx.beginPath(); ctx.arc(p.x, p.y, 4, 0, Math.PI*2); ctx.fill();
+        });
+        ctx.globalAlpha = 1.0;
     }
 };
-
-// 鍵盤事件鎖定 (聊天室防誤觸)
-document.addEventListener('keydown', (e) => {
-    if (document.activeElement.tagName === 'INPUT') {
-        if (e.key === 'Enter') Chat.send();
-        return; 
-    }
-    if (e.key === 'c' || e.key === 'C' || e.key === 'Enter') {
-        e.preventDefault();
-        Chat.toggle();
-    }
-});
-
 </script>
 </body>
 </html>
