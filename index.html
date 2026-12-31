@@ -2,17 +2,27 @@
 <html lang="zh-TW">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Pixel Fighter V6.3</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Pixel Fighter V6.4</title>
     <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
     <style>
+        *, *::before, *::after {
+            touch-action: manipulation;
+            -webkit-tap-highlight-color: transparent;
+        }
         body, html {
+            position: fixed; inset: 0;
             margin: 0; padding: 0; width: 100%; height: 100%; height: 100dvh;
-            background: #0f0e1a; overflow: hidden; touch-action: none;
+            background: #0f0e1a; overflow: hidden;
+            touch-action: none; overscroll-behavior: none;
             font-family: 'Courier New', Courier, monospace;
             user-select: none; -webkit-user-select: none;
+            -webkit-touch-callout: none;
         }
-        canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
+        input {
+            user-select: text; -webkit-user-select: text;
+        }
+        canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; touch-action: none; }
 
         .overlay {
             position: absolute; inset: 0; display: flex; flex-direction: column;
@@ -76,7 +86,7 @@
         .diff-btn.active { border-color: #f1c40f; background: #c0392b; color: #fff; font-weight: bold; }
         #onlineSelectInfo { font-size: 14px; color: #f1c40f; text-align: center; min-height: 20px; }
 
-        #uiLayer { position: absolute; inset: 0; pointer-events: none; display: none; z-index: 10; }
+        #uiLayer { position: absolute; inset: 0; pointer-events: none; display: none; z-index: 10; touch-action: none; }
         .btn {
             position: absolute; background: rgba(255, 255, 255, 0.18);
             border: 2px solid rgba(255, 255, 255, 0.55); border-radius: 50%;
@@ -160,12 +170,13 @@
         #chatLog {
             height: 105px; overflow-y: auto; font-size: 13px; margin-bottom: 8px;
             padding: 4px; background: rgba(0, 0, 0, 0.45); border: 1px solid #333; word-break: break-all;
+            touch-action: pan-y;
         }
         .chat-msg { margin: 3px 0; color: #ddd; }
         #chatForm { display: flex; gap: 6px; }
         #chatInput {
             flex: 1; background: #111; border: 1px solid #666; color: #fff;
-            padding: 6px 8px; font-family: inherit; font-size: 14px; outline: none;
+            padding: 6px 8px; font-family: inherit; font-size: 16px; outline: none;
         }
         #chatSend {
             background: #34495e; border: 1px solid #fff; color: #fff;
@@ -338,7 +349,7 @@
         const input = { left: false, right: false, up: false, down: false, guard: false };
         const remoteInput = { left: false, right: false, up: false, down: false, guard: false };
 
-        // === 音效與 BGM ===
+        // === 音效與 BGM（固定原速 1.0） ===
         const AudioCtxClass = window.AudioContext || window.webkitAudioContext;
         const audioCtx = AudioCtxClass ? new AudioCtxClass() : null;
         const bgm = document.getElementById('bgm');
@@ -347,6 +358,8 @@
         let isMuted = false;
         let menuMusicTimer = null;
 
+        bgm.defaultPlaybackRate = 1.0;
+        bgm.playbackRate = 1.0;
         bgm.src = encodeURI(BGM_FILE);
         bgm.onplaying = () => { audioWarn.style.display = 'none'; };
         bgm.onerror = () => {
@@ -483,6 +496,40 @@
         const ctx = canvas.getContext('2d');
         let viewW = window.innerWidth, viewH = window.innerHeight;
         let stageScale = 1, stageOffX = 0, stageOffY = 0;
+
+        // === 防止連點放大與雙指縮放（iOS / iPadOS Safari 相容） ===
+        function getEventElement(e) {
+            if (!e.target) return null;
+            return e.target.nodeType === 1 ? e.target : e.target.parentElement;
+        }
+        let lastTouchEndTime = 0;
+        document.addEventListener('touchend', (e) => {
+            const now = Date.now();
+            const el = getEventElement(e);
+            const interactive = el && el.closest && el.closest('input, textarea, button, .char-card, #vsTrigger, #chatLog');
+            if (!interactive && now - lastTouchEndTime <= 350) {
+                e.preventDefault();
+            }
+            lastTouchEndTime = now;
+        }, { passive: false });
+
+        document.getElementById('uiLayer').addEventListener('touchstart', (e) => {
+            const el = getEventElement(e);
+            if (el && el.closest && el.closest('#chatBox, #vsTrigger, #banner, button, input, textarea')) {
+                return;
+            }
+            e.preventDefault();
+        }, { passive: false });
+        canvas.addEventListener('touchstart', (e) => { e.preventDefault(); }, { passive: false });
+
+        document.addEventListener('touchmove', (e) => {
+            if (e.touches && e.touches.length > 1) {
+                e.preventDefault();
+            }
+        }, { passive: false });
+        ['gesturestart', 'gesturechange', 'gestureend', 'dblclick'].forEach(evt => {
+            document.addEventListener(evt, (e) => { e.preventDefault(); }, { passive: false });
+        });
 
         function resize() {
             const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -641,7 +688,6 @@
                 if (this.justGuardTimer > 0) this.justGuardTimer--;
                 if (this.blackFlashWindow > 0) this.blackFlashWindow--;
 
-                // AI 黑閃倒數（完全跟隨物理幀，不跨回合殘留）
                 if (aiMode && this.aiBfTimer > 0) {
                     this.aiBfTimer--;
                     if (this.aiBfTimer === 0 && !roundLocked && this.blackFlashWindow > 0 && this.lastHitMove && !this.blackFlashUsed) {
@@ -1314,7 +1360,6 @@
 
             if (!a.isAI) {
                 const baseWin = c === 2 ? 21 : (c === 1 ? 15 : 9);
-                // 聯機模式下給遠端 P2 +3 幀網路延遲補償
                 a.blackFlashWindow = (isOnline && a.isP2) ? baseWin + 3 : baseWin;
                 a.lastHitMove = a.currentMove;
             } else if (Math.random() < AI_LEVELS[selectedDiffIdx].bf) {
@@ -1345,9 +1390,6 @@
             document.getElementById('p2-hp-text').innerText = `${p2.hp} / ${p2.maxHp}`;
             [...document.getElementById('p1-rounds').children].forEach((d, i) => d.className = 'round-dot' + (i < p1Wins ? ' won' : ''));
             [...document.getElementById('p2-rounds').children].forEach((d, i) => d.className = 'round-dot' + (i < p2Wins ? ' won' : ''));
-            if (inMatch && !roundLocked && p1.maxHp > 0 && p2.maxHp > 0) {
-                bgm.playbackRate = (p1.hp < p1.maxHp * 0.25 || p2.hp < p2.maxHp * 0.25) ? 1.15 : 1.0;
-            }
         }
         function checkRoundEnd() {
             if (roundLocked || (p1.hp > 0 && p2.hp > 0)) return;
@@ -1403,7 +1445,7 @@
             if (roundTimerId) { clearTimeout(roundTimerId); roundTimerId = null; }
             const p1F = FIGHTERS[p1Idx], p2F = FIGHTERS[p2Idx];
             p1.isAI = false;
-            p2.isAI = !isOnline; // 關鍵修正：聯機時 P2 不是 AI！
+            p2.isAI = !isOnline;
             p1.applyFighter(p1F); p2.applyFighter(p2F);
             p1.resetRound(); p2.resetRound();
             clearLocalInput();
@@ -1532,7 +1574,6 @@
             ctx.scale(stageScale, stageScale);
 
             if (blackFlashActive === 0) {
-                // 星空與月亮
                 ctx.fillStyle = 'rgba(255,255,255,0.6)';
                 for (let i = 0; i < 18; i++) {
                     const sx = (i * 197 + 40) % STAGE_W;
@@ -1542,7 +1583,6 @@
                 ctx.fillStyle = '#f9e79f';
                 ctx.beginPath(); ctx.arc(STAGE_W * 0.5, 130, 44, 0, Math.PI * 2); ctx.fill();
 
-                // 漂浮燈籠
                 for (let lx = 110; lx < STAGE_W; lx += 220) {
                     const ly = 135 + Math.sin(animTick * 0.03 + lx) * 8;
                     ctx.fillStyle = '#e74c3c'; ctx.fillRect(lx, ly, 16, 22);
@@ -1550,7 +1590,6 @@
                 }
             }
 
-            // 遠景屋頂與道場邊界柱
             ctx.fillStyle = '#181326';
             for (let x = 0; x < STAGE_W; x += 140) {
                 ctx.fillRect(x, FLOOR_Y - 110 - (x % 3) * 20, 120, 110 + (x % 3) * 20);
@@ -1559,11 +1598,9 @@
             ctx.fillRect(0, FLOOR_Y - 180, 12, 180);
             ctx.fillRect(STAGE_W - 12, FLOOR_Y - 180, 12, 180);
 
-            // 角色
             drawPixelFighter(p1, p1.blackFlashWindow > 0);
             drawPixelFighter(p2, p2.blackFlashWindow > 0);
 
-            // 黑閃紅黑閃電
             if (blackFlashActive > 0) {
                 ctx.save();
                 ctx.translate(blackFlashPos.x, blackFlashPos.y);
@@ -1578,13 +1615,11 @@
                 ctx.restore();
             }
 
-            // 火花粒子
             particles.forEach(pt => {
                 ctx.fillStyle = pt.color;
                 ctx.fillRect(pt.x, pt.y, pt.size, pt.size);
             });
 
-            // 浮動文字
             floatingTexts.forEach(t => {
                 ctx.font = `bold ${t.size}px 'Courier New'`;
                 ctx.textAlign = 'center';
@@ -1651,4 +1686,4 @@
         }
     </script>
 </body>
-</html>。
+</html>
